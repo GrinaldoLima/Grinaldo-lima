@@ -1,0 +1,155 @@
+// Lima Gestão Financeira — ponte segura com o Asaas (função do Vercel)
+//
+// Variáveis de ambiente (Vercel → Settings → Environment Variables):
+//   ASAAS_API_KEY   = chave da API do Asaas (NUNCA coloque no código)
+//   ASAAS_AMBIENTE  = sandbox  (testes)  ou  producao  (cobrança real). Padrão: sandbox
+//   ALLOWED_EMAIL   = e-mail de login do sistema que pode emitir boletos
+//   FIREBASE_API_KEY (opcional) = apiKey do Firebase; se vazio usa a do app
+//
+// Só aceita chamadas de quem está logado no sistema (token do Firebase).
+
+const FB_KEY_PADRAO = 'AIzaSyBhtmFGyPIZD0gx2_67qRHokqFhdBVbP8E';
+const dig = s => String(s || '').replace(/\D/g, '');
+
+function ambiente() {
+  return String(process.env.ASAAS_AMBIENTE || 'sandbox').toLowerCase().startsWith('prod') ? 'producao' : 'sandbox';
+}
+function base() {
+  return ambiente() === 'producao' ? 'https://api.asaas.com/v3' : 'https://api-sandbox.asaas.com/v3';
+}
+function erro(msg, status) { const e = new Error(msg); e.status = status; return e; }
+
+async function asaas(path, opt = {}) {
+  const r = await fetch(base() + path, {
+    method: opt.method || 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'access_token': process.env.ASAAS_API_KEY,
+      'User-Agent': 'LimaGestaoFinanceira/1.0'
+    },
+    body: opt.body ? JSON.stringify(opt.body) : undefined
+  });
+  const txt = await r.text();
+  let j = {};
+  try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = { raw: txt }; }
+  if (!r.ok) {
+    const msg = (j.errors && j.errors.map(x => x.description).join(' | ')) || ('Asaas respondeu HTTP ' + r.status);
+    throw erro(msg, r.status === 401 ? 502 : r.status);
+  }
+  return j;
+}
+
+async function verificaUsuario(req) {
+  const h = req.headers.authorization || '';
+  const tk = h.startsWith('Bearer ') ? h.slice(7) : '';
+  if (!tk) throw erro('Não autenticado.', 401);
+  const key = process.env.FIREBASE_API_KEY || FB_KEY_PADRAO;
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + key, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: tk })
+  });
+  const j = await r.json().catch(() => ({}));
+  const u = j.users && j.users[0];
+  if (!r.ok || !u) throw erro('Sessão expirada. Saia e entre de novo no sistema.', 401);
+  const permitidos = String(process.env.ALLOWED_EMAIL || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  if (permitidos.length && !permitidos.includes(String(u.email || '').toLowerCase())) throw erro('Este usuário não tem permissão para emitir boletos.', 403);
+  return u;
+}
+
+// Procura o cliente no Asaas pelo CPF/CNPJ; se não existir, cadastra.
+// Sempre deixa as notificações do Asaas DESLIGADAS (o cliente só recebe mensagens suas).
+async function clienteAsaas(c) {
+  const doc = dig(c.doc);
+  if (doc.length !== 11 && doc.length !== 14) throw erro('Cliente sem CPF/CNPJ válido: ' + (c.nome || ''), 400);
+  const busca = await asaas('/customers?cpfCnpj=' + doc + '&limit=1');
+  if (busca.data && busca.data.length) {
+    const ex = busca.data[0];
+    if (!ex.notificationDisabled) await asaas('/customers/' + ex.id, { method: 'POST', body: { notificationDisabled: true } }).catch(() => {});
+    return ex.id;
+  }
+  const fone = dig(c.whats).replace(/^55(?=\d{10,11}$)/, '');
+  const corpo = { name: c.nome, cpfCnpj: doc, notificationDisabled: true, externalReference: c.id || undefined };
+  if (/\S+@\S+\.\S+/.test(c.email || '')) corpo.email = c.email.trim();
+  if (fone.length >= 10) corpo.mobilePhone = fone;
+  try {
+    return (await asaas('/customers', { method: 'POST', body: corpo })).id;
+  } catch (e) {
+    // se o e-mail/telefone estiver num formato que o Asaas não aceita, cadastra só com nome e documento
+    return (await asaas('/customers', { method: 'POST', body: { name: c.nome, cpfCnpj: doc, notificationDisabled: true } })).id;
+  }
+}
+
+async function beneficiario() {
+  try {
+    const i = await asaas('/myAccount/commercialInfo');
+    return { nome: i.companyName || i.name || '', doc: i.cpfCnpj || '' };
+  } catch (e) { return null; }
+}
+
+async function dadosBoleto(id) {
+  const [p, lin, pix, ben] = await Promise.all([
+    asaas('/payments/' + id),
+    asaas('/payments/' + id + '/identificationField').catch(() => null),
+    asaas('/payments/' + id + '/pixQrCode').catch(() => null),
+    beneficiario()
+  ]);
+  return {
+    id: p.id, status: p.status, valor: p.value, liquido: p.netValue, venc: p.dueDate,
+    linha: (lin && lin.identificationField) || '', barras: (lin && lin.barCode) || '',
+    nossoNumero: (lin && lin.nossoNumero) || p.nossoNumero || '',
+    pixPayload: (pix && pix.payload) || '', pixImg: (pix && pix.encodedImage) || '',
+    url: p.bankSlipUrl || '', fatura: p.invoiceUrl || '', benef: ben
+  };
+}
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST' });
+  try {
+    if (!process.env.ASAAS_API_KEY) return res.status(500).json({ erro: 'A chave do Asaas (ASAAS_API_KEY) ainda não foi cadastrada no Vercel.' });
+    await verificaUsuario(req);
+    const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const amb = ambiente();
+
+    switch (b.acao) {
+      case 'testar': {
+        const s = await asaas('/finance/balance');
+        const ben = await beneficiario();
+        return res.json({ ok: true, ambiente: amb, saldo: s.balance, benef: ben });
+      }
+      case 'criar': {
+        const customer = await clienteAsaas(b.cliente || {});
+        const valor = Math.round(Number(b.valor) * 100) / 100;
+        if (!(valor >= 5)) throw erro('O Asaas só emite boleto a partir de R$ 5,00.', 400);
+        const corpo = {
+          customer, billingType: 'BOLETO', value: valor, dueDate: b.venc,
+          description: String(b.desc || '').slice(0, 500), externalReference: b.ref || undefined
+        };
+        const multa = Number(b.multa) || 0, juros = Number(b.juros) || 0;
+        if (multa > 0) corpo.fine = { value: multa, type: 'PERCENTAGE' };
+        if (juros > 0) corpo.interest = { value: juros };
+        const p = await asaas('/payments', { method: 'POST', body: corpo });
+        return res.json({ ambiente: amb, ...(await dadosBoleto(p.id)) });
+      }
+      case 'dados':
+        return res.json({ ambiente: amb, ...(await dadosBoleto(b.id)) });
+      case 'status': {
+        const ids = (b.ids || []).slice(0, 150), out = [];
+        for (let i = 0; i < ids.length; i += 5) {
+          out.push(...await Promise.all(ids.slice(i, i + 5).map(id => asaas('/payments/' + id)
+            .then(p => ({ id, status: p.status, valor: p.value, liquido: p.netValue, forma: p.billingType,
+              dataPag: p.clientPaymentDate || p.paymentDate || p.confirmedDate || null }))
+            .catch(e => ({ id, erro: e.message })))));
+        }
+        return res.json({ ambiente: amb, itens: out });
+      }
+      case 'cancelar':
+        await asaas('/payments/' + b.id, { method: 'DELETE' });
+        return res.json({ ok: true });
+      default:
+        return res.status(400).json({ erro: 'Ação desconhecida.' });
+    }
+  } catch (e) {
+    const st = e.status && e.status >= 400 && e.status < 600 ? e.status : 500;
+    return res.status(st).json({ erro: e.message });
+  }
+};
