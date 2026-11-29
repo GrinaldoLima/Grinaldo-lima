@@ -158,12 +158,13 @@ module.exports = async (req, res) => {
       // ===== NOTA FISCAL DE SERVIÇO (NFS-e) =====
       case 'nfServicos': {
         try {
-          const todos = [];
-          for (let off = 0, pag = 0; pag < 30; pag++, off += 100) {
+          const todos = [], vistos = new Set();
+          for (let off = 0, pag = 0; pag < 40; pag++, off += 100) {
             const r = await asaas('/invoices/municipalServices?limit=100&offset=' + off + (b.busca ? '&description=' + encodeURIComponent(b.busca) : ''));
             const d = r.data || [];
-            todos.push(...d.map(x => ({ id: x.id, nome: x.description, iss: x.issTax })));
-            if (!r.hasMore || !d.length) break;
+            let novos = 0;
+            for (const x of d) { if (vistos.has(x.id)) continue; vistos.add(x.id); novos++; todos.push({ id: x.id, nome: x.description, iss: x.issTax }); }
+            if (d.length < 100 || !novos) break; // última página (o Asaas nem sempre informa hasMore)
           }
           return res.json({ itens: todos });
         } catch (e) {
