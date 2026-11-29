@@ -59,25 +59,51 @@ async function verificaUsuario(req) {
   return u;
 }
 
+// Endereço do cliente no formato do Asaas (só vai se tiver CEP com 8 números)
+function enderecoAsaas(c) {
+  const cep = dig(c.cep);
+  if (cep.length !== 8) return null;
+  const e = { postalCode: cep, addressNumber: String(c.nro || '').trim() || 'S/N' };
+  if (c.logr) e.address = String(c.logr).trim();
+  if (c.compl) e.complement = String(c.compl).trim();
+  if (c.bairro) e.province = String(c.bairro).trim();
+  return e;
+}
+
+// Atualiza um cliente que já existe no Asaas: notificações desligadas + endereço do sistema
+async function sincronizaCliente(id, c, exigeEndereco, notifJaDesligada) {
+  const end = enderecoAsaas(c);
+  if (!end && notifJaDesligada) return;
+  const corpo = Object.assign({ notificationDisabled: true }, end || {});
+  try {
+    await asaas('/customers/' + id, { method: 'POST', body: corpo });
+  } catch (e) {
+    if (exigeEndereco && end) throw erro('O Asaas não aceitou o endereço do cliente (' + e.message + '). Confira o CEP e o número no cadastro do cliente.', 400);
+  }
+}
+
 // Procura o cliente no Asaas pelo CPF/CNPJ; se não existir, cadastra.
-// Sempre deixa as notificações do Asaas DESLIGADAS (o cliente só recebe mensagens suas).
-async function clienteAsaas(c) {
+// Sempre deixa as notificações do Asaas DESLIGADAS (o cliente só recebe mensagens suas)
+// e leva junto o endereço cadastrado no sistema (exigido na nota fiscal).
+async function clienteAsaas(c, exigeEndereco) {
   const doc = dig(c.doc);
   if (doc.length !== 11 && doc.length !== 14) throw erro('Cliente sem CPF/CNPJ válido: ' + (c.nome || ''), 400);
   const busca = await asaas('/customers?cpfCnpj=' + doc + '&limit=1');
   if (busca.data && busca.data.length) {
     const ex = busca.data[0];
-    if (!ex.notificationDisabled) await asaas('/customers/' + ex.id, { method: 'POST', body: { notificationDisabled: true } }).catch(() => {});
+    await sincronizaCliente(ex.id, c, exigeEndereco, ex.notificationDisabled);
     return ex.id;
   }
   const fone = dig(c.whats).replace(/^55(?=\d{10,11}$)/, '');
-  const corpo = { name: c.nome, cpfCnpj: doc, notificationDisabled: true, externalReference: c.id || undefined };
+  const end = enderecoAsaas(c);
+  const corpo = Object.assign({ name: c.nome, cpfCnpj: doc, notificationDisabled: true, externalReference: c.id || undefined }, end || {});
   if (/\S+@\S+\.\S+/.test(c.email || '')) corpo.email = c.email.trim();
   if (fone.length >= 10) corpo.mobilePhone = fone;
   try {
     return (await asaas('/customers', { method: 'POST', body: corpo })).id;
   } catch (e) {
-    // se o e-mail/telefone estiver num formato que o Asaas não aceita, cadastra só com nome e documento
+    if (exigeEndereco && end) throw erro('O Asaas não aceitou o cadastro do cliente (' + e.message + '). Confira o CEP e o número no cadastro do cliente.', 400);
+    // se o e-mail/telefone/endereço estiver num formato que o Asaas não aceita, cadastra só com nome e documento
     return (await asaas('/customers', { method: 'POST', body: { name: c.nome, cpfCnpj: doc, notificationDisabled: true } })).id;
   }
 }
@@ -199,8 +225,12 @@ module.exports = async (req, res) => {
         };
         if (n.servicoId) corpo.municipalServiceId = n.servicoId;
         else { corpo.municipalServiceId = null; corpo.municipalServiceCode = n.servicoCodigo; }
-        if (n.paymentId) corpo.payment = n.paymentId;
-        else corpo.customer = await clienteAsaas(b.cliente || {});
+        if (n.paymentId) {
+          corpo.payment = n.paymentId;
+          // a nota usa o cliente da cobrança: atualiza o endereço dele antes de emitir
+          const pg = await asaas('/payments/' + n.paymentId);
+          if (pg.customer) await sincronizaCliente(pg.customer, b.cliente || {}, true, true);
+        } else corpo.customer = await clienteAsaas(b.cliente || {}, true);
         const inv = await asaas('/invoices', { method: 'POST', body: corpo });
         let fim = inv;
         try { fim = await asaas('/invoices/' + inv.id + '/authorize', { method: 'POST' }); } catch (e) { /* fica agendada para a data informada */ }
