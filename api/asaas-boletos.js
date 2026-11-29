@@ -151,6 +151,14 @@ module.exports = async (req, res) => {
         }
         return res.json({ ambiente: amb, itens: out });
       }
+      case 'pdf': { // PDF original do boleto no Asaas (reserva do botão Compartilhar)
+        const p = await asaas('/payments/' + b.id);
+        if (!p.bankSlipUrl) throw erro('Este boleto não tem PDF no Asaas.', 404);
+        const r = await fetch(p.bankSlipUrl, { headers: { 'User-Agent': 'LimaGestaoFinanceira/1.0' }, redirect: 'follow' });
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (!r.ok || buf.slice(0, 4).toString() !== '%PDF') throw erro('O Asaas não devolveu o PDF do boleto.', 502);
+        return res.json({ pdf: buf.toString('base64') });
+      }
       case 'cancelar':
         await asaas('/payments/' + b.id, { method: 'DELETE' });
         return res.json({ ok: true });
