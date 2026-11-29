@@ -318,7 +318,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.4 (online, boletos e NFS-e pelo Asaas, boleto em PDF no WhatsApp) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.5 (online, boletos e NFS-e pelo Asaas, boleto em PDF no WhatsApp e em lote) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -536,7 +536,7 @@ function rLista(t){
      <div class="kpis" data-kpis></div>
      <div class="scroll"><table data-tb></table></div>
      <div class="row noprint" style="margin-top:10px"><span class="muted" data-sel></span><div style="flex:1"></div>
-      ${t==='R'?'<button class="b gold s" data-act="bolLote">🏦 Gerar boletos dos selecionados</button>':''}
+      ${t==='R'?'<button class="b gold s" data-act="bolLote">🏦 Gerar boletos dos selecionados</button> <button class="b o s" data-act="bolZip" title="Baixa um ZIP com o PDF do boleto de cada lançamento marcado">⬇ Baixar boletos (ZIP)</button>':''}
       <button class="b o s" data-act="baixaLote" data-tipo="${t}">✔ ${t==='R'?'Receber':'Pagar'} selecionados</button>
       <button class="b o s" data-act="csvLista" data-tipo="${t}">⬇ Exportar Excel (CSV)</button>
       <button class="b o s" onclick="window.print()">🖨 Imprimir</button></div></div>`;
@@ -743,6 +743,40 @@ function prepararCompartilhar(l,link){
     info.innerHTML='📎 <b>O PDF foi baixado</b> (pasta Downloads). '+(w?'A conversa do WhatsApp foi aberta: ':'Clique em <b>Só a mensagem (sem PDF)</b> para abrir a conversa e ')+'arraste o arquivo <b>'+esc(arq.name)+'</b> para dentro dela, ou clique no clipe 📎 do WhatsApp.';
     toast('PDF baixado');
   };
+}
+/* ===== Baixar os boletos dos selecionados num ZIP (um PDF por cliente) ===== */
+let ZIP_RODANDO=false;
+function carregarJSZip(){
+  if(window.JSZip) return Promise.resolve();
+  return new Promise((ok,falha)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; sc.onload=()=>ok(); sc.onerror=()=>falha(new Error('não foi possível carregar o gerador de ZIP (verifique a internet)')); document.head.appendChild(sc); });
+}
+async function baixarBoletosZip(ids){
+  if(ZIP_RODANDO) return toast('Já estou montando um ZIP — aguarde terminar');
+  const todos=[].concat(ids).map(i=>D.lanc.find(l=>l.id===i)).filter(Boolean);
+  const ls=todos.filter(l=>boletoAtivo(l)&&!l.dataPag&&!PAGO_ASAAS.includes(l.asaas.status));
+  const fora=todos.filter(l=>!ls.includes(l));
+  if(!ls.length) return alert('Nenhum dos lançamentos marcados tem boleto em aberto.\n\nGere os boletos primeiro (🏦 Gerar boletos dos selecionados).');
+  if(!confirm(`Baixar ${ls.length} boleto(s) em PDF num arquivo ZIP?`+(fora.length?`\n\n${fora.length} lançamento(s) marcado(s) ficam de fora por não ter boleto em aberto (sem boleto, cancelado ou já pago).`:'')+`\n\nLeva alguns segundos por boleto — não feche esta página.`)) return;
+  ZIP_RODANDO=true; const erros=[]; let ok=0;
+  try{
+    await carregarJSZip(); const zip=new JSZip(), usados={};
+    for(const [i,l] of ls.entries()){
+      toast(`Montando boleto ${i+1} de ${ls.length}…`);
+      try{
+        const f=await pdfBoletoArquivo(l); let nome=f.name;
+        if(usados[nome]){ usados[nome]++; nome=nome.replace(/\.pdf$/,'_'+usados[nome]+'.pdf'); } else usados[nome]=1;
+        zip.file(nome,f); ok++;
+      }catch(e){ erros.push(nomePessoa(l)+': '+e.message); }
+    }
+    if(ok){
+      const blob=await zip.generateAsync({type:'blob'}), u=URL.createObjectURL(blob), a=document.createElement('a');
+      a.href=u; a.download='Boletos_'+hoje().split('-').reverse().join('-')+'.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000);
+      salvar();
+    }
+    if(erros.length) alert(`${ok} boleto(s) no ZIP.\n\nNão foi possível montar:\n• `+erros.join('\n• '));
+    else toast(`ZIP baixado com ${ok} boleto(s)`);
+  }catch(e){ alert('Não foi possível gerar o ZIP: '+e.message); }
+  finally{ ZIP_RODANDO=false; }
 }
 function nomeArqBoleto(l){
   const c=cli(l.clienteId)||{}; const n=String(c.nome||nomePessoa(l)||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,40);
@@ -1423,6 +1457,7 @@ document.addEventListener('click',async e=>{
     nfUsarServ:()=>{ const A=asaasCfg(); A.nfId=t.dataset.sid; A.nfNome=t.dataset.snome.slice(0,120); if(t.dataset.siss!=='') A.nfIss=+t.dataset.siss; D.cfg.asaas=A; salvar(); render(); toast('Serviço escolhido — confira e salve'); },
     bolGerar:()=>gerarBoletos(id), bolMenu:()=>menuBoleto(id), bolAbrir:()=>verBoleto(id), bolCancelar:()=>cancelarBoleto(id), asaasSync:()=>syncAsaas(false),
     bolLote:()=>{ const ids=$$('.selR:checked').map(i=>i.value); if(!ids.length) return toast('Marque os lançamentos na primeira coluna'); gerarBoletos(ids); },
+    bolZip:()=>{ const ids=$$('.selR:checked').map(i=>i.value); if(!ids.length) return toast('Marque os lançamentos na primeira coluna'); baixarBoletosZip(ids); },
     bolCopiar:async()=>{ const el=$('#'+t.dataset.campo); try{ await navigator.clipboard.writeText(el.value); }catch(_){ el.select(); document.execCommand('copy'); } toast('Copiado'); },
     asaasSalvar:async()=>{ const A=asaasCfg(); $$('[data-asa]').forEach(i=>{ const k=i.dataset.asa; A[k]=k==='multa'||k==='juros'?parseMoney(i.value):k==='tarifa'?i.value==='1':k==='benefDoc'?onlyDig(i.value):i.value.trim(); }); D.cfg.asaas=A; await salvar(); render(); toast('Configuração do Asaas salva'); },
     asaasTestar:async()=>{ const s=$('#asaasStatus'); s.innerHTML='<span class="muted">Testando a conexão com o Asaas…</span>';
