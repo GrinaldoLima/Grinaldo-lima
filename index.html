@@ -318,7 +318,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.2 (online, boletos e NFS-e pelo Asaas) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.3 (online, boletos e NFS-e pelo Asaas, boleto em PDF no WhatsApp) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -685,6 +685,7 @@ function whats(id){
   let fone=onlyDig(c?.whats||''); if(!fone) return alert('Este cliente não tem WhatsApp cadastrado. Edite o cliente e informe o número.');
   if(fone.length<=11) fone='55'+fone;
   const venc=status(l)==='vencido'; const bol=boletoAtivo(l)?l.asaas:null;
+  const pdfOk=!!(bol&&!l.dataPag&&!PAGO_ASAAS.includes(bol.status));
   const msg=`Olá, ${c.contato||c.nome}! Tudo bem?\n\n${venc?'Identificamos em aberto':'Passando para lembrar'} o pagamento referente a *${l.desc}*${l.comp?' (competência '+fmtMes(l.comp)+')':''}, no valor de *${brl(l.valor)}*, com vencimento ${venc?'em':'em'} *${dt(bol&&bol.venc>=hoje()?bol.venc:l.venc)}*.`+
    (bol?((bol.pix?`\n\n*PIX copia e cola* (cai na hora):\n${bol.pix}`:'')+(bol.linha?`\n\n*Linha digitável do boleto:*\n${fmtLinha(bol.linha)}`:'')):(e.pix?`\n\nChave PIX: *${e.pix}*`:''))+`\n\n${venc?'Se o pagamento já foi feito, por favor desconsidere esta mensagem e nos envie o comprovante.':'Qualquer dúvida, estamos à disposição.'}\n\nAtenciosamente,\n${e.resp}\n${e.nome}`;
   const link=()=>'https://wa.me/'+onlyDig($('#waFone').value)+'?text='+encodeURIComponent($('#waMsg').value);
@@ -696,14 +697,82 @@ function whats(id){
    </div>
    <p class="muted" style="font-size:12px">Confira o número: telefone fixo não tem WhatsApp.</p>
    <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
-    <a id="waGo" class="b wa" target="_blank" rel="noopener" href="#" style="text-decoration:none;color:#fff">Abrir no WhatsApp</a>
+    ${pdfOk?`<button class="b wa" id="waShare" type="button" disabled>⏳ Preparando o PDF do boleto…</button>`:''}
+    <a id="waGo" class="b ${pdfOk?'o':'wa'}" target="_blank" rel="noopener" href="#" style="text-decoration:none;${pdfOk?'':'color:#fff'}">${pdfOk?'Só a mensagem (sem PDF)':'Abrir no WhatsApp'}</a>
+    ${pdfOk?`<button class="b o" id="waPdf" type="button" disabled>⬇ Baixar PDF</button>`:''}
     <button class="b o" id="waCopy" type="button">Copiar mensagem</button>
     <button class="b o" data-act="fechar" type="button">Fechar</button>
-   </div>`,true);
+   </div>
+   ${pdfOk?`<p class="muted" id="waShareInfo" style="font-size:12px;margin-top:10px">📤 <b>Compartilhar</b> abre a janela de compartilhamento: escolha o <b>WhatsApp</b> e o contato. O PDF vai anexado e a mensagem já fica copiada — se ela não aparecer junto, cole com <b>Ctrl+V</b> (no celular, toque e segure → Colar).</p>`:''}`,true);
   const go=$('#waGo'); go.href=link();
   $('#waFone').oninput=$('#waMsg').oninput=()=>{ go.href=link(); };
   go.onclick=()=>{ go.href=link(); l.cobrado=(l.cobrado||0)+1; l.ultCobr=hoje(); salvar(); setTimeout(closeModal,300); };
   $('#waCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('#waMsg').value); toast('Mensagem copiada'); }catch(e){ $('#waMsg').select(); document.execCommand('copy'); toast('Mensagem copiada'); } };
+  if(pdfOk) prepararCompartilhar(l,link);
+}
+
+/* ===== Compartilhar no WhatsApp com o PDF do boleto anexado ===== */
+function prepararCompartilhar(l,link){
+  const btn=$('#waShare'), bPdf=$('#waPdf'), info=$('#waShareInfo'); let arq=null;
+  const registrar=()=>{ l.cobrado=(l.cobrado||0)+1; l.ultCobr=hoje(); salvar(); };
+  const copiar=async()=>{ try{ await navigator.clipboard.writeText($('#waMsg').value); return true; }catch(e){ return false; } };
+  const baixar=()=>{ const u=URL.createObjectURL(arq), a=document.createElement('a'); a.href=u; a.download=arq.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000); };
+  pdfBoletoArquivo(l).then(f=>{
+    arq=f; if(!btn.isConnected) return;
+    btn.disabled=false; btn.textContent='📤 Compartilhar (mensagem + PDF)'; bPdf.disabled=false;
+  }).catch(e=>{
+    if(!btn.isConnected) return;
+    btn.textContent='PDF indisponível'; info.innerHTML='⚠ Não foi possível preparar o PDF do boleto ('+esc(e.message)+'). Use <b>Só a mensagem</b> — ela já leva o PIX e a linha digitável.';
+  });
+  bPdf.onclick=()=>{ if(!arq) return; baixar(); toast('PDF baixado — arraste o arquivo para a conversa do WhatsApp'); };
+  btn.onclick=async()=>{
+    if(!arq) return;
+    await copiar();
+    if(navigator.canShare&&navigator.share&&navigator.canShare({files:[arq]})){
+      try{ await navigator.share({files:[arq],text:$('#waMsg').value}); registrar(); closeModal(); toast('Boleto compartilhado ✓'); return; }
+      catch(e){ if(e.name==='AbortError') return; }
+    }
+    // Plano B: baixa o PDF e abre a conversa com a mensagem pronta
+    baixar(); registrar();
+    const w=window.open(link(),'_blank');
+    info.innerHTML='📎 <b>O PDF foi baixado</b> (pasta Downloads). '+(w?'A conversa do WhatsApp foi aberta: ':'Clique em <b>Só a mensagem (sem PDF)</b> para abrir a conversa e ')+'arraste o arquivo <b>'+esc(arq.name)+'</b> para dentro dela, ou clique no clipe 📎 do WhatsApp.';
+    toast('PDF baixado');
+  };
+}
+function nomeArqBoleto(l){
+  const c=cli(l.clienteId)||{}; const n=String(c.nome||nomePessoa(l)||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,40);
+  return 'Boleto_'+n+'_'+String(l.asaas.venc||l.venc||'').split('-').reverse().join('-')+'.pdf';
+}
+async function pdfBoletoArquivo(l){
+  const nome=nomeArqBoleto(l); let blob=null, err1=null;
+  try{ blob=await pdfBoletoMarca(l); }catch(e){ err1=e; console.warn('PDF com a marca falhou:',e); }
+  if(!blob){ // reserva: PDF original do Asaas
+    try{ const r=await asaasApi({acao:'pdf',id:l.asaas.id}); const bin=atob(r.pdf), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); blob=new Blob([u],{type:'application/pdf'}); }
+    catch(e){ throw err1||e; }
+  }
+  return new File([blob],nome,{type:'application/pdf'});
+}
+async function pdfBoletoMarca(l){
+  const d=await asaasApi({acao:'dados',id:l.asaas.id});
+  Object.assign(l.asaas,{status:d.status,linha:d.linha||l.asaas.linha,pix:d.pixPayload||l.asaas.pix,url:d.url||l.asaas.url,nossoNumero:d.nossoNumero||l.asaas.nossoNumero});
+  const html=boletoHtml(l,d).replace('</head>','<style>.np{display:none!important}body{padding:0!important}</style></head>')
+    .replace('</body>','<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script></body>');
+  const f=document.createElement('iframe');
+  f.setAttribute('aria-hidden','true'); f.style.cssText='position:fixed;left:-10000px;top:0;width:760px;height:1100px;border:0';
+  try{
+    await new Promise((ok,falha)=>{ const t=setTimeout(()=>falha(new Error('tempo esgotado ao montar o PDF')),25000); f.onload=()=>{ clearTimeout(t); ok(); }; f.srcdoc=html; document.body.appendChild(f); });
+    const w=f.contentWindow; if(!w.html2pdf) throw new Error('biblioteca de PDF não carregou');
+    // o gerador de PDF desenha mal o código de barras em SVG: redesenha em canvas, barra por barra, sem perder nitidez
+    f.contentDocument.querySelectorAll('.barras svg').forEach(svg=>{
+      const vb=(svg.getAttribute('viewBox')||'').split(/\s+/).map(Number), k=4; if(!(vb[2]>0)) return;
+      const cv=f.contentDocument.createElement('canvas'); cv.width=vb[2]*k; cv.height=200; const g=cv.getContext('2d');
+      g.fillStyle='#fff'; g.fillRect(0,0,cv.width,cv.height); g.fillStyle='#000';
+      svg.querySelectorAll('rect').forEach(r=>g.fillRect(+r.getAttribute('x')*k,0,+r.getAttribute('width')*k,cv.height));
+      cv.style.cssText='width:103mm;height:13mm;display:block'; svg.replaceWith(cv);
+    });
+    const opt=w.JSON.parse(JSON.stringify({margin:[8,8,8,8],image:{type:'jpeg',quality:0.98},html2canvas:{scale:3,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy']}})); // opções criadas dentro do iframe (senão a biblioteca recusa as listas)
+    return await w.html2pdf().set(opt).from(f.contentDocument.querySelector('.pg')).outputPdf('blob');
+  } finally { f.remove(); }
 }
 
 /* ======================= BOLETOS ASAAS (COM A SUA MARCA) ======================= */
