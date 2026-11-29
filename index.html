@@ -318,7 +318,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.5 (online, boletos e NFS-e pelo Asaas, boleto em PDF no WhatsApp e em lote) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.6 (online, boletos e NFS-e pelo Asaas, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -853,7 +853,7 @@ async function gerarBoletos(ids,semConfirmar){
     if(!c){ erros.push((nomePessoa(l)||l.desc)+': cadastre o pagador como cliente (com CPF/CNPJ) para emitir boleto'); continue; }
     if(![11,14].includes(onlyDig(c.doc).length)){ erros.push(c.nome+': falta o CPF/CNPJ no cadastro do cliente'); continue; }
     try{
-      const r=await asaasApi({acao:'criar',cliente:{id:c.id,nome:c.nome,doc:c.doc,email:c.email,whats:c.whats},valor:l.valor,venc:l.venc<h?novoVenc:l.venc,desc:l.desc+(l.comp&&!l.desc.includes(fmtMes(l.comp))?' — competência '+fmtMes(l.comp):''),ref:l.id,multa:A.multa,juros:A.juros});
+      const r=await asaasApi({acao:'criar',cliente:cliAsaas(c),valor:l.valor,venc:l.venc<h?novoVenc:l.venc,desc:l.desc+(l.comp&&!l.desc.includes(fmtMes(l.comp))?' — competência '+fmtMes(l.comp):''),ref:l.id,multa:A.multa,juros:A.juros});
       l.asaas={id:r.id,status:r.status,venc:r.venc,valor:r.valor,linha:r.linha,nossoNumero:r.nossoNumero,pix:r.pixPayload,url:r.url,amb:r.ambiente,multa:A.multa,juros:A.juros,criado:new Date().toISOString()}; ok++;
     }catch(e){ erros.push(c.nome+': '+e.message); }
   }
@@ -983,7 +983,8 @@ function formNF(id){
 }
 async function emitirNF(id,desc,obs,silencioso){
   const l=D.lanc.find(x=>x.id===id); const d=dadosNF(l,desc||textoNF(l),obs??(asaasCfg().nfObs||'')); const c=d._cli; delete d._cli;
-  try{ const r=await asaasApi({acao:'nfEmitir',nota:d,cliente:{id:c.id,nome:c.nome,doc:c.doc,email:c.email,whats:c.whats}});
+  if(!silencioso&&c&&onlyDig(c.cep||'').length!==8&&!confirm(`${c.nome} está sem endereço (CEP) no cadastro do sistema.\n\nSe o endereço também não estiver no Asaas, o Portal Nacional recusa a nota ("CEP do cliente é inválido").\n\nOK = emitir assim mesmo\nCancelar = voltar e completar o endereço em Clientes e Honorários`)) return false;
+  try{ const r=await asaasApi({acao:'nfEmitir',nota:d,cliente:cliAsaas(c)});
     l.nf={...r,emitida:new Date().toISOString()}; await salvar(); render();
     if(!silencioso) toast(r.status==='AUTHORIZED'?'Nota fiscal emitida ✔':'Nota enviada — aguardando a prefeitura'); return true;
   }catch(e){ if(silencioso) toast('Nota de '+c.nome+' não emitida: '+e.message); else alert('Não foi possível emitir a nota: '+e.message); return false; }
@@ -1095,6 +1096,15 @@ function formCli(id){
    <label>Pessoa de contato<input name="contato" value="${esc(c?.contato||'')}"></label>
    <label>WhatsApp (com DDD)<input name="whats" value="${esc(c?.whats||'')}" placeholder="(11) 99999-9999"></label>
    <label>E-mail<input name="email" value="${esc(c?.email||'')}"></label>
+   <div class="full" style="border-top:1px solid #e4dcc6;margin-top:4px;padding-top:8px;font-size:12px;color:var(--muted)"><b style="color:var(--ink)">📍 Endereço</b> — vai para o Asaas e é exigido na nota fiscal. Digite o CEP que o resto é preenchido sozinho.</div>
+   <label>CEP<input name="cep" id="cCep" inputmode="numeric" value="${esc(fmtCep(c?.cep||''))}" placeholder="00000-000"><span id="cCepMsg" style="font-size:11px;min-height:14px"></span></label>
+   <label class="full">Rua / logradouro<input name="logr" id="cLogr" value="${esc(c?.logr||'')}"></label>
+   <label>Número<input name="nro" id="cNro" value="${esc(c?.nro||'')}" placeholder="ou S/N"></label>
+   <label>Complemento<input name="compl" value="${esc(c?.compl||'')}" placeholder="sala, bloco…"></label>
+   <label>Bairro<input name="bairro" id="cBairro" value="${esc(c?.bairro||'')}"></label>
+   <label>Cidade<input name="cidade" id="cCidade" value="${esc(c?.cidade||'')}"></label>
+   <label>UF<input name="uf" id="cUf" maxlength="2" value="${esc(c?.uf||'')}" style="text-transform:uppercase"></label>
+   <div class="full" style="border-top:1px solid #e4dcc6;margin-top:4px"></div>
    <label>Honorário mensal (R$)<input name="hon" value="${c?num(c.hon):''}"></label>
    <label>Dia de vencimento<input type="number" name="dia" min="1" max="31" value="${c?.dia||10}"></label>
    <label>Categoria do honorário<select name="catId">${optsCats('R',c?.catId||D.cats.find(k=>k.tipo==='R'&&/honor/i.test(k.nome))?.id)}</select></label>
@@ -1102,10 +1112,37 @@ function formCli(id){
    <label class="full">Observações<input name="obs" value="${esc(c?.obs||'')}"></label>
    <div class="full row"><button class="b g">💾 Salvar</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div></form>`);
   $('#frmC').onsubmit=async e=>{ e.preventDefault(); const f=Object.fromEntries(new FormData(e.target)); if(!f.nome.trim()) return;
-    const o={nome:f.nome.trim(),doc:onlyDig(f.doc),contato:f.contato.trim(),whats:f.whats.trim(),email:f.email.trim(),hon:parseMoney(f.hon),dia:Math.min(31,Math.max(1,parseInt(f.dia)||10)),catId:f.catId,ativo:f.ativo==='1',obs:f.obs.trim()};
+    const o={nome:f.nome.trim(),doc:onlyDig(f.doc),contato:f.contato.trim(),whats:f.whats.trim(),email:f.email.trim(),hon:parseMoney(f.hon),dia:Math.min(31,Math.max(1,parseInt(f.dia)||10)),catId:f.catId,ativo:f.ativo==='1',obs:f.obs.trim(),
+      cep:onlyDig(f.cep),logr:f.logr.trim(),nro:f.nro.trim(),compl:f.compl.trim(),bairro:f.bairro.trim(),cidade:f.cidade.trim(),uf:f.uf.trim().toUpperCase()};
+    if(o.cep&&o.cep.length!==8) return alert('O CEP precisa ter 8 números.');
+    if(o.cep&&!o.nro&&!confirm('O endereço está sem número. Salvar assim mesmo? (vai como "S/N")')) return;
     if(c) Object.assign(c,o); else D.clientes.push({id:'C'+uid(),...o});
     await salvar(); closeModal(); render(); toast('Cliente salvo'); };
+  ligarBuscaCep();
 }
+/* ===== Endereço do cliente: busca automática pelo CEP ===== */
+function fmtCep(v){ v=onlyDig(v); return v.length===8?v.slice(0,5)+'-'+v.slice(5):v; }
+async function buscaCep(cep){
+  try{ const r=await fetch('https://viacep.com.br/ws/'+cep+'/json/'); const j=await r.json(); if(r.ok&&!j.erro) return {logr:j.logradouro||'',bairro:j.bairro||'',cidade:j.localidade||'',uf:j.uf||''}; if(j.erro) return null; }catch(e){}
+  try{ const r=await fetch('https://brasilapi.com.br/api/cep/v1/'+cep); if(r.ok){ const j=await r.json(); return {logr:j.street||'',bairro:j.neighborhood||'',cidade:j.city||'',uf:j.state||''}; } if(r.status===404) return null; }catch(e){}
+  throw new Error('sem conexão com o serviço de CEP');
+}
+function ligarBuscaCep(){
+  const inp=$('#cCep'), msg=$('#cCepMsg'); if(!inp) return; let ultimo=onlyDig(inp.value);
+  const buscar=async()=>{
+    const cep=onlyDig(inp.value); if(cep.length!==8||cep===ultimo) return; ultimo=cep;
+    inp.value=fmtCep(cep); msg.style.color='var(--muted)'; msg.textContent='Buscando o endereço…';
+    try{
+      const e=await buscaCep(cep);
+      if(!e){ msg.style.color='#a33a2b'; msg.textContent='CEP não encontrado — confira o número'; return; }
+      if(e.logr) $('#cLogr').value=e.logr; if(e.bairro) $('#cBairro').value=e.bairro; $('#cCidade').value=e.cidade; $('#cUf').value=e.uf;
+      msg.style.color='#2d5a3d'; msg.textContent='✓ '+e.cidade+'/'+e.uf+(e.logr?'':' — CEP geral da cidade: digite a rua');
+      (e.logr?$('#cNro'):$('#cLogr')).focus();
+    }catch(err){ msg.style.color='#a33a2b'; msg.textContent='Não consegui buscar ('+err.message+'). Preencha à mão.'; }
+  };
+  inp.addEventListener('input',buscar); inp.addEventListener('blur',buscar);
+}
+function cliAsaas(c){ return {id:c.id,nome:c.nome,doc:c.doc,email:c.email,whats:c.whats,cep:c.cep||'',logr:c.logr||'',nro:c.nro||'',compl:c.compl||'',bairro:c.bairro||''}; }
 async function excluirCli(id){
   const c=cli(id); const n=D.lanc.filter(l=>l.clienteId===id).length;
   if(n){ if(!confirm(`${c.nome} tem ${n} lançamento(s).\nOs lançamentos serão mantidos (com o nome do cliente), mas o cadastro será apagado.\n\nDica: para parar de gerar honorários, marque como INATIVO em vez de excluir.\n\nExcluir mesmo assim?`)) return;
