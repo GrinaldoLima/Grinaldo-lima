@@ -105,6 +105,11 @@ async function dadosBoleto(id) {
   };
 }
 
+function resumoNF(i) {
+  return { id: i.id, status: i.status, numero: i.number || '', pdf: i.pdfUrl || '', xml: i.xmlUrl || '',
+    motivo: i.statusDescription || '', valor: i.value, data: i.effectiveDate || '' };
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST' });
@@ -149,6 +154,54 @@ module.exports = async (req, res) => {
       case 'cancelar':
         await asaas('/payments/' + b.id, { method: 'DELETE' });
         return res.json({ ok: true });
+
+      // ===== NOTA FISCAL DE SERVIÇO (NFS-e) =====
+      case 'nfServicos': {
+        try {
+          const r = await asaas('/invoices/municipalServices?limit=100' + (b.busca ? '&description=' + encodeURIComponent(b.busca) : ''));
+          return res.json({ itens: (r.data || []).map(x => ({ id: x.id, nome: x.description, iss: x.issTax })) });
+        } catch (e) {
+          return res.json({ itens: [], aviso: e.message });
+        }
+      }
+      case 'nfEmitir': {
+        const n = b.nota || {};
+        const valor = Math.round(Number(n.valor) * 100) / 100;
+        if (!(valor > 0)) throw erro('Valor da nota inválido.', 400);
+        if (!n.servicoCodigo && !n.servicoId) throw erro('Configure o código do serviço da nota em Cadastros.', 400);
+        const corpo = {
+          serviceDescription: String(n.descricao || '').slice(0, 2000),
+          observations: String(n.observacoes || '').slice(0, 1000),
+          value: valor, deductions: 0,
+          effectiveDate: n.data,
+          externalReference: n.ref || undefined,
+          municipalServiceName: n.servicoNome || undefined,
+          taxes: {
+            retainIss: !!n.retemIss,
+            iss: Number(n.iss) || 0, cofins: Number(n.cofins) || 0, csll: Number(n.csll) || 0,
+            inss: Number(n.inss) || 0, ir: Number(n.ir) || 0, pis: Number(n.pis) || 0
+          }
+        };
+        if (n.servicoId) corpo.municipalServiceId = n.servicoId;
+        else { corpo.municipalServiceId = null; corpo.municipalServiceCode = n.servicoCodigo; }
+        if (n.paymentId) corpo.payment = n.paymentId;
+        else corpo.customer = await clienteAsaas(b.cliente || {});
+        const inv = await asaas('/invoices', { method: 'POST', body: corpo });
+        let fim = inv;
+        try { fim = await asaas('/invoices/' + inv.id + '/authorize', { method: 'POST' }); } catch (e) { /* fica agendada para a data informada */ }
+        return res.json(resumoNF(fim));
+      }
+      case 'nfStatus': {
+        const ids = (b.ids || []).slice(0, 100), out = [];
+        for (let i = 0; i < ids.length; i += 5) {
+          out.push(...await Promise.all(ids.slice(i, i + 5).map(id => asaas('/invoices/' + id).then(resumoNF).catch(e => ({ id, erro: e.message })))));
+        }
+        return res.json({ itens: out });
+      }
+      case 'nfCancelar': {
+        const r = await asaas('/invoices/' + b.id + '/cancel', { method: 'POST' });
+        return res.json(resumoNF(r));
+      }
       default:
         return res.status(400).json({ erro: 'Ação desconhecida.' });
     }
