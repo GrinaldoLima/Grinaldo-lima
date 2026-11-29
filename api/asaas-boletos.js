@@ -1,8 +1,9 @@
 // Lima Gestão Financeira — ponte segura com o Asaas (função do Vercel)
 //
 // Variáveis de ambiente (Vercel → Settings → Environment Variables):
-//   ASAAS_API_KEY   = chave da API do Asaas (NUNCA coloque no código)
-//   ASAAS_AMBIENTE  = sandbox  (testes)  ou  producao  (cobrança real). Padrão: sandbox
+//   ASAAS_API_KEY          = chave da conta REAL do Asaas (produção) — NUNCA no código
+//   ASAAS_SANDBOX_API_KEY  = chave da conta de TESTES (sandbox.asaas.com)
+//   ASAAS_AMBIENTE         = sandbox (testes) ou producao (cobrança real). Padrão: sandbox
 //   ALLOWED_EMAIL   = e-mail de login do sistema que pode emitir boletos
 //   FIREBASE_API_KEY (opcional) = apiKey do Firebase; se vazio usa a do app
 //
@@ -17,6 +18,9 @@ function ambiente() {
 function base() {
   return ambiente() === 'producao' ? 'https://api.asaas.com/v3' : 'https://api-sandbox.asaas.com/v3';
 }
+function chave() {
+  return ambiente() === 'producao' ? process.env.ASAAS_API_KEY : (process.env.ASAAS_SANDBOX_API_KEY || '');
+}
 function erro(msg, status) { const e = new Error(msg); e.status = status; return e; }
 
 async function asaas(path, opt = {}) {
@@ -24,7 +28,7 @@ async function asaas(path, opt = {}) {
     method: opt.method || 'GET',
     headers: {
       'Content-Type': 'application/json',
-      'access_token': process.env.ASAAS_API_KEY,
+      'access_token': chave(),
       'User-Agent': 'LimaGestaoFinanceira/1.0'
     },
     body: opt.body ? JSON.stringify(opt.body) : undefined
@@ -105,7 +109,7 @@ module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ erro: 'Use POST' });
   try {
-    if (!process.env.ASAAS_API_KEY) return res.status(500).json({ erro: 'A chave do Asaas (ASAAS_API_KEY) ainda não foi cadastrada no Vercel.' });
+    if (!chave()) return res.status(500).json({ erro: ambiente() === 'producao' ? 'A chave do Asaas (ASAAS_API_KEY) não está cadastrada no Vercel.' : 'A chave de testes (ASAAS_SANDBOX_API_KEY) ainda não foi cadastrada no Vercel.' });
     await verificaUsuario(req);
     const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const amb = ambiente();
