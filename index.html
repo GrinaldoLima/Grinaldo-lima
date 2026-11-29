@@ -318,7 +318,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.3 (online, boletos e NFS-e pelo Asaas, boleto em PDF no WhatsApp) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.4 (online, boletos e NFS-e pelo Asaas, boleto em PDF no WhatsApp) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -699,7 +699,7 @@ function whats(id){
    <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
     ${pdfOk?`<button class="b wa" id="waShare" type="button" disabled>⏳ Preparando o PDF do boleto…</button>`:''}
     <a id="waGo" class="b ${pdfOk?'o':'wa'}" target="_blank" rel="noopener" href="#" style="text-decoration:none;${pdfOk?'':'color:#fff'}">${pdfOk?'Só a mensagem (sem PDF)':'Abrir no WhatsApp'}</a>
-    ${pdfOk?`<button class="b o" id="waPdf" type="button" disabled>⬇ Baixar PDF</button>`:''}
+    ${pdfOk?`<button class="b o" id="waPdf" type="button" disabled>⬇ Baixar PDF e abrir conversa</button>`:''}
     <button class="b o" id="waCopy" type="button">Copiar mensagem</button>
     <button class="b o" data-act="fechar" type="button">Fechar</button>
    </div>
@@ -724,7 +724,12 @@ function prepararCompartilhar(l,link){
     if(!btn.isConnected) return;
     btn.textContent='PDF indisponível'; info.innerHTML='⚠ Não foi possível preparar o PDF do boleto ('+esc(e.message)+'). Use <b>Só a mensagem</b> — ela já leva o PIX e a linha digitável.';
   });
-  bPdf.onclick=()=>{ if(!arq) return; baixar(); toast('PDF baixado — arraste o arquivo para a conversa do WhatsApp'); };
+  bPdf.onclick=()=>{ // baixa o PDF e já abre a conversa com a mensagem pronta
+    if(!arq) return; baixar(); registrar();
+    const w=window.open(link(),'_blank');
+    if(w){ closeModal(); toast('PDF baixado — envie a mensagem e arraste o arquivo '+arq.name+' para a conversa'); }
+    else info.innerHTML='📎 <b>O PDF foi baixado.</b> O navegador bloqueou a abertura do WhatsApp: clique em <b>Só a mensagem (sem PDF)</b> e depois arraste o arquivo <b>'+esc(arq.name)+'</b> para a conversa.';
+  };
   btn.onclick=async()=>{
     if(!arq) return;
     await copiar();
@@ -895,7 +900,7 @@ function boletoHtml(l,d){
   <div class="np"><button onclick="print()">🖨 Imprimir / Salvar em PDF</button></div>
   ${d.ambiente==='sandbox'?'<div class="teste">⚠ BOLETO DE TESTE (SANDBOX ASAAS) — SEM VALOR, NÃO PAGUE</div>':''}
   ${pago?'<div class="selo">PAGO</div>':''}
-  <div class="marca">${logo}<div class="esc"><b>${esc(e.nome)}</b><br>${esc(e.end)} · ${esc(e.cidade)}${e.cep?' · CEP '+esc(e.cep):''}<br>${e.cnpj?'CNPJ '+esc(fmtDoc(e.cnpj))+' · ':''}${esc(e.crc)}<br>${esc(e.fone)}${e.email?' · '+esc(e.email):''}</div>
+  <div class="marca">${logo}<div class="esc"><b>${esc(e.nome)}</b><br>${esc(e.end)} · ${esc(e.cidade)}${e.cep?' · CEP '+esc(e.cep):''}<br>${e.cnpj?'CNPJ '+esc(fmtDoc(e.cnpj))+'<br>':''}${esc(e.fone)}${e.email?' · '+esc(e.email):''}</div>
    <div class="tit">BOLETO DE COBRANÇA<span>Recibo do pagador</span></div></div>
   <table class="res"><tr><td colspan="2"><small>Pagador</small><b>${esc(c.nome||nomePessoa(l))}</b>${c.doc?' — '+fmtDoc(c.doc):''}</td><td><small>Vencimento</small><span class="big">${dt(venc)}</span></td></tr>
    <tr><td colspan="2"><small>Referente a</small>${esc(l.desc)}${l.comp&&!l.desc.includes(fmtMes(l.comp))?' — competência '+fmtMes(l.comp):''}</td><td><small>Valor</small><span class="big">${brl(valor)}</span></td></tr>
