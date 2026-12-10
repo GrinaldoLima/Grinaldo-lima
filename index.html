@@ -689,7 +689,7 @@ function whats(id){
   if(fone.length<=11) fone='55'+fone;
   const venc=status(l)==='vencido'; const bol=boletoAtivo(l)?l.asaas:null;
   const pdfOk=!!(bol&&!l.dataPag&&!PAGO_ASAAS.includes(bol.status));
-  const msg=`Olá, ${c.contato||c.nome}! Tudo bem?\n\n${venc?'Identificamos em aberto':'Passando para lembrar'} o pagamento referente a *${l.desc}*${l.comp?' (competência '+fmtMes(l.comp)+')':''}, no valor de *${brl(l.valor)}*, com vencimento ${venc?'em':'em'} *${dt(bol&&bol.venc>=hoje()?bol.venc:l.venc)}*.`+
+  const msg=`- MENSAGEM AUTOMÁTICA DO SISTEMA LIMA GESTÃO -\n\nOlá, ${c.contato||c.nome}! Tudo bem?\n\n${venc?'Identificamos em aberto':'Passando para lembrar'} o pagamento referente a *${l.desc}*${l.comp?' (competência '+fmtMes(l.comp)+')':''}, no valor de *${brl(l.valor)}*, com vencimento ${venc?'em':'em'} *${dt(bol&&bol.venc>=hoje()?bol.venc:l.venc)}*.`+
    (bol?((bol.pix?`\n\n*PIX copia e cola* (cai na hora):\n${bol.pix}`:'')+(bol.linha?`\n\n*Linha digitável do boleto:*\n${fmtLinha(bol.linha)}`:'')):(e.pix?`\n\nChave PIX: *${e.pix}*`:''))+`\n\n${venc?'Se o pagamento já foi feito, por favor desconsidere esta mensagem e nos envie o comprovante.':'Qualquer dúvida, estamos à disposição.'}\n\nAtenciosamente,\n${e.resp}\n${e.nome}`;
   const link=()=>'https://wa.me/'+onlyDig($('#waFone').value)+'?text='+encodeURIComponent($('#waMsg').value);
   openModal(`<h2>💬 Cobrar no WhatsApp</h2>
