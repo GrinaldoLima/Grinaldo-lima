@@ -160,6 +160,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
   <button data-tab="pagar">💸 Contas a Pagar</button>
   <button data-tab="fluxo">🏦 Fluxo de Caixa</button>
   <button data-tab="clientes">🏢 Clientes e Honorários</button>
+  <button data-tab="propostas">📝 Propostas e Contratos</button>
   <button data-tab="relatorios">📈 Relatórios</button>
   <button data-tab="config">⚙️ Cadastros</button>
   <a class="navlink" href="/contabil.html">📒 Contabilidade</a>
@@ -221,6 +222,21 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
   <div class="kpis" id="cKpis"></div>
   <div class="card"><div class="scroll"><table id="tbCli"></table></div>
   <p class="muted" style="font-size:12px">CSV (separado por ponto e vírgula): <code>nome;cnpj_cpf;whatsapp;email;honorario;dia_vencimento</code></p></div>
+</section>
+
+<!-- PROPOSTAS E CONTRATOS -->
+<section id="tab-propostas" class="hide">
+  <div class="row noprint" style="margin-bottom:12px">
+    <button class="b g" data-pp="nova">+ Nova proposta</button>
+    <button class="b o" data-pp="catalogo">🧾 Serviços e preços</button>
+    <button class="b o" data-pp="modelo">📄 Modelo do contrato</button>
+    <div style="flex:1"></div>
+    <input id="ppBusca" placeholder="🔎 Buscar proposta ou cliente" style="min-width:220px">
+    <select id="ppSt"><option value="">Todas</option><option value="rascunho">Rascunho</option><option value="enviada">Enviadas</option><option value="vencida">Vencidas</option><option value="aceita">Aceitas</option><option value="recusada">Recusadas</option></select>
+  </div>
+  <div class="kpis" id="ppKpis"></div>
+  <div class="card"><div class="scroll"><table id="tbProp"></table></div>
+  <p class="muted" style="font-size:12px">Fluxo: <b>+ Nova proposta</b> → 💬 envie pelo WhatsApp (PDF) → quando o cliente aceitar, <b>✔ Aceita</b> cadastra o cliente, o honorário mensal, lança os serviços avulsos e gera o <b>📜 contrato</b>.</p></div>
 </section>
 
 <!-- RELATÓRIOS -->
@@ -475,7 +491,7 @@ function go(tab){ TAB=tab; $$('nav button').forEach(b=>b.classList.toggle('on',b
 function render(){
   if(!D) return;
   $('#hdrSaldo').textContent=brl(saldoTotal(hoje())); $('#hdrEsc').textContent=(D.cfg.esc.nome||'')+' · Contas a receber e a pagar';
-  ({painel:rPainel,receber:()=>rLista('R'),pagar:()=>rLista('P'),fluxo:rFluxo,clientes:rClientes,relatorios:rRel,config:rConfig})[TAB]();
+  ({painel:rPainel,receber:()=>rLista('R'),pagar:()=>rLista('P'),fluxo:rFluxo,clientes:rClientes,propostas:rPropostas,relatorios:rRel,config:rConfig})[TAB]();
   renderBackupUI();
 }
 
@@ -1184,7 +1200,7 @@ function formGerarHon(){
     <div class="full" id="hPrev"></div>
     <div class="full row"><button class="b g">⚙ Gerar</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div></form>`,true);
   const F=$('#frmH');
-  const prev=()=>{ const mes=F.mes.value; const cl=D.clientes.filter(c=>c.ativo!==false&&+c.hon>0);
+  const prev=()=>{ const mes=F.mes.value; const cl=D.clientes.filter(c=>c.ativo!==false&&+c.hon>0&&(!c.inicioHon||c.inicioHon<=mes));
     const ja=new Set(D.lanc.filter(l=>l.hon&&l.venc.slice(0,7)===mes).map(l=>l.clienteId));
     const gera=cl.filter(c=>!ja.has(c.id));
     $('#hPrev').innerHTML=`<p><b>${gera.length}</b> cobrança(s) serão geradas, total <b>${brl(r2(gera.reduce((s,c)=>s+(+c.hon),0)))}</b>${ja.size?` · <span class="muted">${ja.size} cliente(s) já gerado(s) neste mês</span>`:''}${!cl.length?' · <span class="neg">Nenhum cliente ativo com honorário cadastrado.</span>':''}</p>
@@ -1540,6 +1556,362 @@ $('#btnSair').onclick=async()=>{ if(PENDING) await new Promise(r=>setTimeout(r,9
   if(typeof firebase==='undefined') return authShow('none','<span class="neg">Não foi possível carregar o Firebase. Verifique a internet e recarregue a página.</span>');
   const cfg=cfgFirebase(); if(!cfg) return authShow('setup'); iniciarFirebase(cfg);
 })();
+</script>
+<script>
+/* =====================================================================
+   PROPOSTAS E CONTRATOS — propostas comerciais e contrato de prestação
+   de serviços contábeis, ligados a Clientes e Honorários e ao Contas a Receber
+   ===================================================================== */
+const PP_CATALOGO_PADRAO=[
+  ['Contabilidade mensal — Simples Nacional','mensal','','Escrituração contábil e fiscal; apuração mensal do Simples Nacional (PGDAS-D) e emissão do DAS; balancete e demonstrações contábeis anuais; DEFIS; atendimento consultivo ao empresário.'],
+  ['Contabilidade mensal — MEI','mensal','','Emissão mensal do DAS-MEI; Declaração Anual do MEI (DASN-SIMEI); orientação sobre limite de faturamento e emissão de notas fiscais.'],
+  ['Contabilidade mensal — Lucro Presumido','mensal','','Escrituração contábil e fiscal; apuração de IRPJ, CSLL, PIS, COFINS e ISS; ECD, ECF, EFD-Contribuições, EFD-Reinf e DCTFWeb; demonstrações contábeis anuais.'],
+  ['Contabilidade para igrejas e associações','mensal','','Escrituração contábil conforme a ITG 2002 (terceiro setor); conciliação de dízimos, ofertas, doações e despesas; balancete mensal; obrigações acessórias (DCTFWeb, EFD-Reinf, ECD/ECF quando obrigatórias); demonstrações anuais para prestação de contas à assembleia.'],
+  ['Folha de pagamento','mensal','funcionário','Folha mensal e holerites; férias, 13º salário e rescisões; FGTS Digital; eSocial e DCTFWeb.'],
+  ['Pró-labore','mensal','sócio','Cálculo e recibo de pró-labore; INSS e envio ao eSocial.'],
+  ['Abertura de empresa','unico','','Consulta de viabilidade; registro na Junta Comercial; CNPJ; inscrições municipal e estadual; enquadramento tributário; orientação para alvará. Taxas e custas públicas por conta do contratante.'],
+  ['Alteração contratual','unico','','Elaboração da alteração; registro na Junta Comercial e atualização do CNPJ e das inscrições. Taxas e custas públicas por conta do contratante.'],
+  ['Baixa de empresa','unico','','Distrato; baixa na Junta Comercial, Receita Federal, Estado e Município; declarações de encerramento. Taxas e custas públicas por conta do contratante.'],
+  ['Registro de ata ou estatuto (igreja/associação)','unico','','Elaboração ou revisão de ata e estatuto; registro em cartório; atualização do CNPJ. Custas de cartório por conta do contratante.']
+];
+const PP_PADRAO={
+  razao:'G T DE LIMA CONSULTORIA EMPRESARIAL', cnpj:'15.546.588/0001-50',
+  end:'Rua Monsenhor Nuno, 229, Sala 8, Centro, Suzano/SP, CEP 08674-090',
+  resp:'Grinaldo Tenório de Lima', respQualif:'brasileiro, casado, administrador de empresas', respCargo:'Educador Financeiro e Empresário Contábil', crc:'',
+  foro:'Suzano/SP', indice:'IPCA', avisoDias:30, diaDocs:5, decimo:false, validade:15,
+  intro:'Agradecemos a oportunidade de apresentar nossa proposta. A Lima Contabilidade atende empresas, igrejas e associações com contabilidade próxima, organizada e em dia, para que você tenha segurança e tempo para cuidar do que importa.',
+  diferenciais:'Atendimento direto pelo WhatsApp\nBoleto e PIX mensais, com recibo e nota fiscal\nEspecialistas em igrejas e associações\nOrientação financeira para o seu negócio',
+  extras:''
+};
+const PP_ST={rascunho:['Rascunho','t-info'],enviada:['Enviada','t-warn'],aceita:['Aceita','t-ok'],recusada:['Recusada','t-err']};
+let PPF={busca:'',st:''};
+
+function ppCfg(){ const c=D.cfg.pp=D.cfg.pp||{}; Object.keys(PP_PADRAO).forEach(k=>{ if(c[k]===undefined||c[k]===null) c[k]=PP_PADRAO[k]; });
+  c.catalogo=asArr(c.catalogo); if(!c.catalogo.length&&!c.catIni){ c.catalogo=PP_CATALOGO_PADRAO.map((x,i)=>({id:'S'+(i+1),nome:x[0],tipo:x[1],unid:x[2],escopo:x[3],valor:0})); c.catIni=1; }
+  return c; }
+function ppLista(){ D.propostas=asArr(D.propostas); D.propostas.forEach(p=>{ p.itens=asArr(p.itens); p.cli=p.cli||{}; }); return D.propostas; }
+function ppGet(id){ return ppLista().find(p=>p.id===id); }
+function ppTot(p){ const t={mensal:0,unico:0}; asArr(p.itens).forEach(i=>{ t[i.tipo==='unico'?'unico':'mensal']+=r2((+i.qtd||1)*(+i.valor||0)); }); t.mensal=r2(t.mensal); t.unico=r2(t.unico); return t; }
+function ppValidaAte(p){ return addDias(p.data,+p.validade||0); }
+function ppVencida(p){ return (p.status==='rascunho'||p.status==='enviada')&&ppValidaAte(p)<hoje(); }
+function ppSeq(tipo,data){ const c=ppCfg(); const k=tipo==='C'?'seqC':'seqP'; const a=(data||hoje()).slice(0,4); c[k]=c[k]||{}; c[k][a]=(c[k][a]||0)+1; return (tipo==='C'?'C-':'')+String(c[k][a]).padStart(3,'0')+'/'+a; }
+function ppNomeArq(pre,num,nome){ const n=String(nome||'cliente').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,40); return pre+'_'+String(num).replace(/\//g,'-')+'_'+n+'.pdf'; }
+function ppEnd(c){ if(!c) return ''; const p=[]; if(c.logr) p.push(c.logr+(c.nro?', '+c.nro:', S/N')+(c.compl?', '+c.compl:'')); if(c.bairro) p.push(c.bairro); if(c.cidade) p.push(c.cidade+(c.uf?'/'+c.uf:'')); let s=p.join(', '); if(c.cep) s+=(s?', ':'')+'CEP '+fmtCep(c.cep); return s; }
+function ppDataExt(d){ const x=new Date(d+'T12:00:00'); return x.getDate()+' de '+MESESL[x.getMonth()].toLowerCase()+' de '+x.getFullYear(); }
+function ppMesExt(m){ return m?MESESL[+m.slice(5,7)-1].toLowerCase()+' de '+m.slice(0,4):''; }
+
+/* ---------- LISTA ---------- */
+function rPropostas(){
+  const L=ppLista(), ano=hoje().slice(0,4);
+  const neg=L.filter(p=>(p.status==='rascunho'||p.status==='enviada')&&!ppVencida(p));
+  const ac=L.filter(p=>p.status==='aceita'&&(p.aceitaEm||p.data).slice(0,4)===ano), rc=L.filter(p=>p.status==='recusada'&&p.data.slice(0,4)===ano);
+  const somaM=a=>r2(a.reduce((s,p)=>s+ppTot(p).mensal,0));
+  const conv=(ac.length+rc.length)?Math.round(ac.length*100/(ac.length+rc.length)):null;
+  $('#ppKpis').innerHTML=`<div class="kpi a"><span>Em negociação</span><b>${neg.length}</b><em>${brl(somaM(neg))} / mês</em></div>
+   <div class="kpi g"><span>Aceitas em ${ano}</span><b>${ac.length}</b><em>+ ${brl(somaM(ac))} / mês na carteira</em></div>
+   <div class="kpi n"><span>Taxa de fechamento ${ano}</span><b>${conv==null?'—':conv+'%'}</b><em>${ac.length} aceita(s) · ${rc.length} recusada(s)</em></div>
+   <div class="kpi"><span>Contratos emitidos</span><b>${L.filter(p=>p.contrato).length}</b></div>`;
+  const b=PPF.busca.toLowerCase();
+  const l=L.filter(p=>(!PPF.st||(PPF.st==='vencida'?ppVencida(p):p.status===PPF.st))&&(!b||((p.num||'')+' '+(p.cli.nome||'')+' '+(p.cli.doc||'')).toLowerCase().includes(b))).sort((x,y)=>(y.data+y.num).localeCompare(x.data+x.num));
+  $('#tbProp').innerHTML=`<thead><tr><th>Nº</th><th>Data</th><th>Cliente</th><th class="n">Mensal</th><th class="n">Avulsos</th><th>Válida até</th><th>Situação</th><th>Contrato</th><th class="noprint">Ações</th></tr></thead><tbody>`+
+   l.map(p=>{ const t=ppTot(p), st=PP_ST[p.status]||PP_ST.rascunho;
+     return `<tr><td><b>${esc(p.num)}</b></td><td>${dt(p.data)}</td><td><b>${esc(p.cli.nome||'')}</b>${p.clienteId?'':' <span class="tag t-info" title="Ainda não está em Clientes e Honorários">prospect</span>'}${p.cli.doc?'<br><span class="muted" style="font-size:12px">'+fmtDoc(p.cli.doc)+'</span>':''}</td>
+      <td class="n">${t.mensal?num(t.mensal):'—'}</td><td class="n">${t.unico?num(t.unico):'—'}</td><td>${dt(ppValidaAte(p))}</td>
+      <td><span class="tag ${st[1]}">${st[0]}</span>${ppVencida(p)?' <span class="tag t-err">Vencida</span>':''}</td>
+      <td>${p.contrato?'<b>'+esc(p.contrato.num)+'</b><br><span class="muted" style="font-size:12px">'+dt(p.contrato.data)+'</span>':'—'}</td>
+      <td class="noprint" style="white-space:nowrap"><button class="b s o" data-pp="ver" data-id="${p.id}" title="Ver / imprimir a proposta">🖨 Proposta</button>
+       <button class="b s wa" data-pp="whats" data-id="${p.id}" title="Enviar a proposta pelo WhatsApp">💬</button>
+       ${p.status!=='aceita'&&p.status!=='recusada'?`<button class="b s g" data-pp="aceitar" data-id="${p.id}" title="Cliente aceitou: cadastra, lança honorário e gera o contrato">✔ Aceita</button> <button class="b s o" data-pp="recusar" data-id="${p.id}" title="Marcar como recusada">✖</button>`:''}
+       ${p.status!=='recusada'?`<button class="b s gold" data-pp="contrato" data-id="${p.id}" title="Gerar / ver o contrato">📜 Contrato</button>`:''}
+       ${p.contrato?`<button class="b s wa" data-pp="whatsC" data-id="${p.id}" title="Enviar o contrato pelo WhatsApp">💬📜</button>`:''}
+       <button class="b s o" data-pp="editar" data-id="${p.id}" title="Editar">✎</button> <button class="b s o" data-pp="duplicar" data-id="${p.id}" title="Duplicar">⧉</button> <button class="b s r" data-pp="excluir" data-id="${p.id}" title="Excluir">🗑</button></td></tr>`; }).join('')+
+   (l.length?'':`<tr><td colspan="9" class="muted" style="text-align:center;padding:30px">${L.length?'Nenhuma proposta com esse filtro.':'Nenhuma proposta ainda. Clique em “+ Nova proposta”.<br>Antes, confira os preços em “🧾 Serviços e preços”.'}</td></tr>`)+'</tbody>';
+}
+
+/* ---------- FORMULÁRIO DA PROPOSTA ---------- */
+function ppForm(id,base){
+  const C=ppCfg(); const p0=id?ppGet(id):base||null;
+  const p=p0?JSON.parse(JSON.stringify(p0)):{data:hoje(),validade:C.validade,status:'rascunho',dia:10,inicio:addMes(hoje().slice(0,7),1),itens:[],cli:{},clienteId:'',obs:''};
+  let IT=asArr(p.itens).map(i=>({...i}));
+  const cl=p.cli||{};
+  const optsCli=D.clientes.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(c=>`<option value="${c.id}" ${c.id===p.clienteId?'selected':''}>${esc(c.nome)}${c.ativo===false?' (inativo)':''}</option>`).join('');
+  openModal(`<h2>${id?'Editar proposta '+esc(p.num):'Nova proposta'}</h2><form id="frmPP" class="form">
+   <label class="full">Cliente<select name="clienteId"><option value="">— Novo cliente (ainda não cadastrado) —</option>${optsCli}</select></label>
+   <label class="full">Nome / razão social *<input name="nome" required value="${esc(cl.nome||'')}"></label>
+   <label>CNPJ / CPF<input name="doc" value="${esc(fmtDoc(cl.doc||''))}"></label>
+   <label>Pessoa de contato<input name="contato" value="${esc(cl.contato||'')}"></label>
+   <label>WhatsApp (com DDD)<input name="whats" value="${esc(cl.whats||'')}" placeholder="(11) 99999-9999"></label>
+   <label>E-mail<input name="email" value="${esc(cl.email||'')}"></label>
+   <div class="full" style="border-top:1px solid #e4dcc6;margin-top:4px;padding-top:8px;font-size:12px;color:var(--muted)"><b style="color:var(--ink)">📍 Endereço</b> (vai no contrato) — digite o CEP que o resto é preenchido sozinho.</div>
+   <label>CEP<input name="cep" id="cCep" inputmode="numeric" value="${esc(fmtCep(cl.cep||''))}" placeholder="00000-000"><span id="cCepMsg" style="font-size:11px;min-height:14px"></span></label>
+   <label class="full">Rua / logradouro<input name="logr" id="cLogr" value="${esc(cl.logr||'')}"></label>
+   <label>Número<input name="nro" id="cNro" value="${esc(cl.nro||'')}"></label>
+   <label>Complemento<input name="compl" value="${esc(cl.compl||'')}"></label>
+   <label>Bairro<input name="bairro" id="cBairro" value="${esc(cl.bairro||'')}"></label>
+   <label>Cidade<input name="cidade" id="cCidade" value="${esc(cl.cidade||'')}"></label>
+   <label>UF<input name="uf" id="cUf" maxlength="2" value="${esc(cl.uf||'')}" style="text-transform:uppercase"></label>
+   <div class="full" style="border-top:1px solid #e4dcc6;margin-top:4px;padding-top:8px;font-size:12px;color:var(--muted)"><b style="color:var(--ink)">✍ Representante legal</b> (quem assina o contrato pelo cliente)</div>
+   <label>Nome do representante<input name="rep" value="${esc(cl.rep||'')}"></label>
+   <label>CPF do representante<input name="repCpf" value="${esc(fmtDoc(cl.repCpf||''))}"></label>
+   <label>Cargo<input name="repCargo" value="${esc(cl.repCargo||'')}" list="dlCargos" placeholder="Sócio administrador, Presidente…"><datalist id="dlCargos"><option>Sócio administrador</option><option>Titular</option><option>Presidente</option><option>Pastor presidente</option><option>Tesoureiro</option><option>Procurador</option></datalist></label>
+   <div class="full" style="border-top:1px solid #e4dcc6;margin-top:4px;padding-top:8px"><b>🧾 Serviços</b>
+    <div class="row" style="margin:8px 0"><select id="ppAddSel" style="flex:1;min-width:220px"><option value="">+ Adicionar serviço do catálogo…</option>${C.catalogo.map(s=>`<option value="${s.id}">${esc(s.nome)} — ${s.tipo==='unico'?'avulso':'mensal'}${+s.valor?' · '+brl(+s.valor):''}</option>`).join('')}<option value="_livre">Outro serviço (digitar)</option></select></div>
+    <div id="ppItens"></div><div id="ppTot" style="margin-top:8px"></div></div>
+   <label>Data da proposta<input type="date" name="data" value="${p.data}" required></label>
+   <label>Validade (dias)<input type="number" name="validade" min="1" value="${+p.validade||C.validade}"></label>
+   <label>Início dos serviços (1º honorário)<input type="month" name="inicio" value="${p.inicio||''}"></label>
+   <label>Dia de vencimento do honorário<input type="number" name="dia" min="1" max="31" value="${p.dia||10}"></label>
+   <label>Situação<select name="status">${Object.entries(PP_ST).map(([k,v])=>`<option value="${k}" ${p.status===k?'selected':''}>${v[0]}</option>`).join('')}</select></label>
+   <label class="full">Observações da proposta (aparece no documento)<textarea name="obs" rows="2">${esc(p.obs||'')}</textarea></label>
+   <label class="full">Cláusulas adicionais só deste contrato (opcional)<textarea name="extras" rows="2" placeholder="Ex.: Os primeiros 3 meses terão desconto de 20%.">${esc(p.extras||'')}</textarea></label>
+   <div class="full row"><button class="b g">💾 Salvar</button><button class="b o" type="button" id="ppSalvarVer">💾 Salvar e ver proposta</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div></form>`,true);
+  const F=$('#frmPP'); ligarBuscaCep();
+  const desenha=()=>{
+    $('#ppItens').innerHTML=IT.length?`<div class="scroll" style="max-height:none"><table><thead><tr><th>Serviço</th><th>Tipo</th><th class="n">Qtd</th><th class="n">Valor unit. (R$)</th><th class="n">Total</th><th></th></tr></thead><tbody>`+
+     IT.map((i,k)=>`<tr><td><input data-k="${k}" data-f="desc" value="${esc(i.desc)}" style="width:100%;min-width:200px"><br><textarea data-k="${k}" data-f="escopo" rows="2" style="width:100%;font-size:12px;margin-top:4px" placeholder="O que está incluído">${esc(i.escopo||'')}</textarea></td>
+      <td><select data-k="${k}" data-f="tipo"><option value="mensal">Mensal</option><option value="unico" ${i.tipo==='unico'?'selected':''}>Avulso (único)</option></select></td>
+      <td class="n"><input data-k="${k}" data-f="qtd" type="number" min="1" value="${+i.qtd||1}" style="width:64px"><br><span class="muted" style="font-size:11px">${esc(i.unid||'')}</span></td>
+      <td class="n"><input data-k="${k}" data-f="valor" value="${num(+i.valor||0)}" style="width:100px;text-align:right"></td>
+      <td class="n" id="ppT${k}"><b>${num(r2((+i.qtd||1)*(+i.valor||0)))}</b></td>
+      <td><button class="b s r" type="button" data-rm="${k}">✖</button></td></tr>`).join('')+'</tbody></table></div>':'<p class="muted">Nenhum serviço ainda — escolha acima.</p>';
+    tot(); };
+  const tot=()=>{ const t=ppTot({itens:IT}); IT.forEach((i,k)=>{ const c=$('#ppT'+k); if(c) c.innerHTML='<b>'+num(r2((+i.qtd||1)*(+i.valor||0)))+'</b>'; });
+    $('#ppTot').innerHTML=`<div class="row" style="justify-content:flex-end;gap:20px"><span>Honorário mensal: <b style="font-size:16px;color:var(--green)">${brl(t.mensal)}</b></span><span>Serviços avulsos: <b style="font-size:16px">${brl(t.unico)}</b></span></div>`; };
+  $('#ppItens').addEventListener('input',e=>{ const k=e.target.dataset.k, f=e.target.dataset.f; if(k==null) return; const v=e.target.value; IT[k][f]=f==='valor'?parseMoney(v):f==='qtd'?Math.max(1,parseInt(v)||1):v; if(f==='qtd'||f==='valor') tot(); });
+  $('#ppItens').addEventListener('change',e=>{ if(e.target.dataset.f==='tipo'){ IT[e.target.dataset.k].tipo=e.target.value; tot(); } if(e.target.dataset.f==='valor') e.target.value=num(IT[e.target.dataset.k].valor); });
+  $('#ppItens').addEventListener('click',e=>{ const r=e.target.closest('[data-rm]'); if(r){ IT.splice(+r.dataset.rm,1); desenha(); } });
+  $('#ppAddSel').onchange=e=>{ const v=e.target.value; e.target.value=''; if(!v) return;
+    if(v==='_livre') IT.push({desc:'',escopo:'',tipo:'mensal',qtd:1,valor:0,unid:''});
+    else { const s=C.catalogo.find(x=>x.id===v); IT.push({servId:s.id,desc:s.nome,escopo:s.escopo||'',tipo:s.tipo,qtd:1,valor:+s.valor||0,unid:s.unid||''}); }
+    desenha(); const ins=$$('#ppItens input[data-f="desc"]'); if(ins.length&&v==='_livre') ins[ins.length-1].focus(); };
+  F.clienteId.onchange=()=>{ const c=cli(F.clienteId.value); if(!c) return;
+    ['nome','contato','whats','email','logr','nro','compl','bairro','cidade','uf','rep','repCargo'].forEach(k=>{ if(F[k]) F[k].value=c[k]||''; });
+    F.doc.value=fmtDoc(c.doc||''); F.cep.value=fmtCep(c.cep||''); F.repCpf.value=fmtDoc(c.repCpf||''); if(c.dia) F.dia.value=c.dia; };
+  desenha();
+  const salvarPP=async ver=>{
+    if(!F.reportValidity()) return; const f=Object.fromEntries(new FormData(F));
+    if(!IT.length) return alert('Adicione pelo menos um serviço.');
+    if(IT.some(i=>!String(i.desc).trim())) return alert('Há serviço sem nome. Preencha ou remova a linha.');
+    const t=ppTot({itens:IT}); if(!t.mensal&&!t.unico&&!confirm('A proposta está com valor total R$ 0,00. Salvar assim mesmo?')) return;
+    const o={clienteId:f.clienteId,data:f.data,validade:Math.max(1,parseInt(f.validade)||C.validade),inicio:f.inicio,dia:Math.min(31,Math.max(1,parseInt(f.dia)||10)),status:f.status,obs:f.obs.trim(),extras:f.extras.trim(),
+      itens:IT.map(i=>({servId:i.servId||'',desc:String(i.desc).trim(),escopo:String(i.escopo||'').trim(),tipo:i.tipo==='unico'?'unico':'mensal',qtd:+i.qtd||1,valor:+i.valor||0,unid:i.unid||''})),
+      cli:{nome:f.nome.trim(),doc:onlyDig(f.doc),contato:f.contato.trim(),whats:f.whats.trim(),email:f.email.trim(),cep:onlyDig(f.cep),logr:f.logr.trim(),nro:f.nro.trim(),compl:f.compl.trim(),bairro:f.bairro.trim(),cidade:f.cidade.trim(),uf:f.uf.trim().toUpperCase(),rep:f.rep.trim(),repCpf:onlyDig(f.repCpf),repCargo:f.repCargo.trim()}};
+    let alvo; if(id){ alvo=ppGet(id); Object.assign(alvo,o); } else { alvo={id:'P'+uid(),num:ppSeq('P',o.data),criadoEm:new Date().toISOString(),...o}; D.propostas.push(alvo); }
+    await salvar(); closeModal(); render(); toast('Proposta '+alvo.num+' salva'); if(ver) ppVer(alvo.id); };
+  F.onsubmit=e=>{ e.preventDefault(); salvarPP(false); };
+  $('#ppSalvarVer').onclick=()=>salvarPP(true);
+}
+
+/* ---------- DOCUMENTOS (proposta e contrato) ---------- */
+const PP_CSS=`body{font-family:Georgia,"Times New Roman",serif;margin:0;padding:20px;color:#1d1d1d;background:#f3efe4}
+ .pg{background:#fff;max-width:760px;margin:0 auto;padding:34px 40px;box-sizing:border-box;font-size:13.5px;line-height:1.6}
+ .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:3px solid #c9a227;padding-bottom:12px;margin-bottom:18px}
+ .hd img{max-height:64px;max-width:220px;display:block}.hd .sm{font-family:Arial,sans-serif;font-size:10.5px;color:#555;text-align:right;line-height:1.5}
+ h1{font-size:19px;color:#14213d;text-align:center;letter-spacing:.5px;margin:6px 0 2px}.sub{text-align:center;font-family:Arial,sans-serif;font-size:12px;color:#6b6b6b;margin-bottom:18px}
+ h2{font-size:14px;color:#14213d;border-bottom:1px solid #e4dcc6;padding-bottom:3px;margin:20px 0 8px;text-transform:uppercase;letter-spacing:.5px}
+ .box{border:1px solid #e4dcc6;border-left:4px solid #14213d;border-radius:4px;padding:10px 14px;background:#fbf8ef;font-size:13px}
+ table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}th{background:#14213d;color:#fff;text-align:left;padding:7px 8px;font-family:Arial,sans-serif;font-size:11.5px}
+ td{padding:7px 8px;border-bottom:1px solid #e4dcc6;vertical-align:top}td.n,th.n{text-align:right;white-space:nowrap}.esc{font-size:11.5px;color:#555;margin-top:3px}
+ .tot td{font-weight:700;background:#e3efe6;border-top:2px solid #2d5a3d}
+ ul{margin:6px 0;padding-left:20px}p{margin:6px 0;text-align:justify}.cl{margin:10px 0;page-break-inside:avoid}.cl b.t{color:#14213d}
+ .ass{display:flex;gap:30px;justify-content:space-between;margin-top:46px;page-break-inside:avoid}.ass>div{flex:1;text-align:center;font-size:12px}.ass .ln{border-top:1px solid #000;margin-bottom:5px}
+ .test{display:flex;gap:30px;margin-top:40px;page-break-inside:avoid}.test>div{flex:1;font-size:11.5px}.test .ln{border-top:1px solid #000;margin-bottom:4px}
+ .dt{text-align:right;margin-top:20px}.mut{color:#6b6b6b;font-family:Arial,sans-serif;font-size:11px}
+ .np{text-align:center;margin-bottom:12px;font-family:Arial,sans-serif}.np button{background:#14213d;color:#fff;border:none;padding:10px 18px;border-radius:6px;font-size:14px;cursor:pointer;margin:0 4px}
+ .np .dica{font-size:12px;color:#6b6b6b;margin-top:6px}[contenteditable]:focus{outline:2px dashed #c9a227}
+ @media print{.np{display:none}body{padding:0;background:#fff}.pg{padding:0;max-width:none}}`;
+function ppCab(){ const e=D.cfg.esc, C=ppCfg();
+  return `<div class="hd"><img src="${logoEsc()}" alt="${esc(e.nome)}"><div class="sm"><b style="color:#14213d;font-size:12px">${esc(e.nome)}</b><br>${esc(C.razao)} · CNPJ ${esc(C.cnpj)}<br>${esc(e.end)} · ${esc(e.cidade)}${e.cep?' · CEP '+esc(e.cep):''}<br>${esc(e.fone)}${e.email?' · '+esc(e.email):''}</div></div>`; }
+function ppDocProposta(p){
+  const C=ppCfg(), e=D.cfg.esc, t=ppTot(p), c=p.cli, A=asaasCfg();
+  const linhas=asArr(p.itens).map(i=>`<tr><td><b>${esc(i.desc)}</b>${i.escopo?'<div class="esc">'+esc(i.escopo)+'</div>':''}</td><td>${i.tipo==='unico'?'Avulso':'Mensal'}</td><td class="n">${+i.qtd||1}${i.unid?' '+esc(i.unid)+((+i.qtd||1)>1?'s':''):''}</td><td class="n">${brl(+i.valor)}</td><td class="n"><b>${brl(r2((+i.qtd||1)*(+i.valor||0)))}</b></td></tr>`).join('');
+  const dif=String(C.diferenciais||'').split('\n').map(s=>s.trim()).filter(Boolean);
+  return `<div class="pg">${ppCab()}
+   <h1>PROPOSTA COMERCIAL DE SERVIÇOS CONTÁBEIS</h1><div class="sub">Nº ${esc(p.num)} · ${esc((e.cidade||'').split('/')[0])}, ${ppDataExt(p.data)} · Válida até ${dt(ppValidaAte(p))}</div>
+   <div class="box"><b>Para:</b> ${esc(c.nome)}${c.doc?' — '+(onlyDig(c.doc).length===14?'CNPJ ':'CPF ')+fmtDoc(c.doc):''}${c.contato?'<br><b>A/C:</b> '+esc(c.contato):''}${c.whats||c.email?'<br>'+[c.whats,c.email].filter(Boolean).map(esc).join(' · '):''}</div>
+   ${C.intro?`<p style="margin-top:14px">${esc(C.intro)}</p>`:''}
+   <h2>Serviços propostos</h2>
+   <table><thead><tr><th>Serviço e escopo</th><th>Tipo</th><th class="n">Qtd</th><th class="n">Valor unit.</th><th class="n">Total</th></tr></thead><tbody>${linhas}</tbody>
+    <tfoot>${t.mensal?`<tr class="tot"><td colspan="4">Honorário mensal</td><td class="n">${brl(t.mensal)}</td></tr>`:''}${t.unico?`<tr class="tot"><td colspan="4">Serviços avulsos (pagamento único)</td><td class="n">${brl(t.unico)}</td></tr>`:''}</tfoot></table>
+   <h2>Condições</h2><ul>
+    ${t.mensal?`<li>Honorário mensal de <b>${brl(t.mensal)}</b> (${extenso(t.mensal)}), com vencimento todo dia <b>${p.dia}</b>, por boleto ou PIX.</li>`:''}
+    ${t.unico?`<li>Serviços avulsos: <b>${brl(t.unico)}</b> (${extenso(t.unico)}), pagos uma única vez, antes do início do serviço ou conforme combinado.</li>`:''}
+    ${p.inicio&&t.mensal?`<li>Início dos serviços: <b>${ppMesExt(p.inicio)}</b>.</li>`:''}
+    <li>Reajuste anual pelo ${esc(C.indice)} acumulado, na data de aniversário do contrato.</li>
+    ${C.decimo?'<li>Em dezembro é cobrado um honorário adicional (13º honorário), referente às obrigações de encerramento do exercício.</li>':''}
+    <li>Taxas, custas de cartório e de órgãos públicos não estão incluídas e ficam por conta do cliente.</li>
+    <li>Serviços não listados acima serão orçados à parte, antes de sua execução.</li>
+    ${A.multa||A.juros?`<li>Pagamentos em atraso: multa de ${num(A.multa)}% e juros de ${num(A.juros)}% ao mês.</li>`:''}
+   </ul>
+   ${p.obs?`<h2>Observações</h2><p>${esc(p.obs).replace(/\n/g,'<br>')}</p>`:''}
+   ${dif.length?`<h2>Por que a ${esc(e.nome)}</h2><ul>${dif.map(d=>'<li>'+esc(d)+'</li>').join('')}</ul>`:''}
+   <p style="margin-top:14px">Com a aceitação desta proposta, formalizaremos a parceria por meio do Contrato de Prestação de Serviços Contábeis. Ficamos à disposição para esclarecer qualquer dúvida.</p>
+   <div class="ass"><div><div class="ln"></div><b>${esc(C.resp)}</b><br>${esc(C.respCargo)}<br>${esc(e.nome)}</div><div><div class="ln"></div><b>De acordo:</b> ${esc(c.rep||c.nome)}<br>${esc(c.nome)}<br>Data: ____/____/______</div></div>
+  </div>`;
+}
+function ppDocContrato(p){
+  const C=ppCfg(), e=D.cfg.esc, t=ppTot(p), c=p.cli, A=asaasCfg(), K=p.contrato||{num:'(a gerar)',data:hoje()};
+  const isPJ=onlyDig(c.doc).length===14; let n=0; const cl=(tit,txt)=>`<div class="cl"><b class="t">CLÁUSULA ${['PRIMEIRA','SEGUNDA','TERCEIRA','QUARTA','QUINTA','SEXTA','SÉTIMA','OITAVA','NONA','DÉCIMA','DÉCIMA PRIMEIRA','DÉCIMA SEGUNDA','DÉCIMA TERCEIRA','DÉCIMA QUARTA'][n++]} — ${tit}.</b> ${txt}</div>`;
+  const mens=asArr(p.itens).filter(i=>i.tipo!=='unico'), unic=asArr(p.itens).filter(i=>i.tipo==='unico');
+  const contratante=`<b>${esc(c.nome)}</b>, ${isPJ?'pessoa jurídica de direito privado, inscrita no CNPJ sob o nº '+fmtDoc(c.doc):c.doc?'inscrito(a) no CPF sob o nº '+fmtDoc(c.doc):'_______________'}, ${ppEnd(c)?'com sede/endereço em '+esc(ppEnd(c)):'com endereço em ____________________________________'}${isPJ||c.rep?', neste ato representada por <b>'+esc(c.rep||'______________________')+'</b>'+(c.repCargo?', '+esc(c.repCargo):'')+(c.repCpf?', CPF nº '+fmtDoc(c.repCpf):''):''}, doravante denominada <b>CONTRATANTE</b>`;
+  const contratada=`<b>${esc(C.razao)}</b>, pessoa jurídica de direito privado, inscrita no CNPJ sob o nº ${esc(C.cnpj)}, com sede na ${esc(C.end)}, que atua sob o nome comercial <b>${esc(e.nome)}</b>${C.crc?', registro no CRC '+esc(C.crc):''}, neste ato representada por <b>${esc(C.resp)}</b>${C.respQualif?', '+esc(C.respQualif):''}, doravante denominada <b>CONTRATADA</b>`;
+  const lista=a=>a.map(i=>`<li><b>${esc(i.desc)}</b>${(+i.qtd||1)>1||i.unid?' ('+(+i.qtd||1)+(i.unid?' '+esc(i.unid)+((+i.qtd||1)>1?'s':''):'')+')':''}${i.escopo?': '+esc(i.escopo):''}</li>`).join('');
+  const extras=[C.extras,p.extras].map(s=>String(s||'').trim()).filter(Boolean);
+  return `<div class="pg">${ppCab()}
+   <h1>CONTRATO DE PRESTAÇÃO DE SERVIÇOS CONTÁBEIS</h1><div class="sub">Contrato nº ${esc(K.num)} · Proposta nº ${esc(p.num)}</div>
+   <p>Pelo presente instrumento particular, de um lado ${contratante}; e, de outro lado, ${contratada}; têm entre si justo e contratado o seguinte, que mutuamente aceitam e outorgam:</p>
+   ${cl('DO OBJETO',`O presente contrato tem por objeto a prestação, pela CONTRATADA à CONTRATANTE, dos seguintes serviços profissionais:${mens.length?'<ul>'+lista(mens)+'</ul>':''}${unic.length?'Serviços avulsos, de execução única:<ul>'+lista(unic)+'</ul>':''}Parágrafo único. Serviços não relacionados acima, inclusive declarações e obrigações de exercícios anteriores ao início deste contrato, atendimento a fiscalizações, perícias, retificações causadas por informações incorretas da CONTRATANTE e consultorias específicas, serão orçados e cobrados à parte, mediante aprovação prévia.`)}
+   ${cl('DAS OBRIGAÇÕES DA CONTRATADA',`A CONTRATADA obriga-se a: a) executar os serviços com zelo, diligência e observância das normas contábeis e da legislação vigente; b) cumprir os prazos legais, desde que a documentação seja entregue no prazo previsto neste contrato; c) emitir as guias de tributos e entregá-las à CONTRATANTE com antecedência razoável do vencimento; d) manter sigilo sobre as informações a que tiver acesso; e) orientar a CONTRATANTE sobre as obrigações fiscais, trabalhistas e contábeis relacionadas aos serviços contratados.`)}
+   ${cl('DAS OBRIGAÇÕES DA CONTRATANTE',`A CONTRATANTE obriga-se a: a) entregar à CONTRATADA, até o dia ${+C.diaDocs||5} de cada mês, todos os documentos e informações do mês anterior necessários à execução dos serviços (notas fiscais, extratos bancários, recibos, comprovantes de receitas e despesas, entre outros); b) responder pela veracidade, integridade e legitimidade dos documentos e informações fornecidos; c) comunicar admissões com antecedência mínima de 3 (três) dias úteis e demissões, férias e afastamentos assim que decididos; d) efetuar o pagamento dos tributos e encargos nas datas de vencimento, sendo de sua exclusiva responsabilidade as multas e juros decorrentes de atraso; e) pagar pontualmente os honorários ajustados.<br>Parágrafo único. A CONTRATADA não se responsabiliza por multas, juros ou prejuízos decorrentes da entrega fora do prazo, incompleta ou incorreta de documentos e informações pela CONTRATANTE.`)}
+   ${cl('DOS HONORÁRIOS',`${t.mensal?`Pelos serviços mensais, a CONTRATANTE pagará à CONTRATADA o honorário mensal de <b>${brl(t.mensal)}</b> (${extenso(t.mensal)}), com vencimento todo dia <b>${p.dia}</b> de cada mês${p.inicio?', sendo o primeiro vencimento em '+ppMesExt(p.inicio):''}, por boleto bancário ou PIX emitidos pela CONTRATADA. `:''}${t.unico?`Pelos serviços avulsos, a CONTRATANTE pagará o valor total de <b>${brl(t.unico)}</b> (${extenso(t.unico)}), na forma combinada entre as partes. `:''}${C.decimo&&t.mensal?'No mês de dezembro de cada ano será devido um honorário adicional, no valor de um honorário mensal, referente aos serviços de encerramento do exercício (13º honorário). ':''}<br>§1º O atraso no pagamento sujeitará a CONTRATANTE à multa de ${num(A.multa||2)}% e juros de ${num(A.juros||1)}% ao mês sobre o valor devido.<br>§2º Taxas, emolumentos, custas de cartório e de órgãos públicos não estão incluídos nos honorários e serão pagos pela CONTRATANTE.<br>§3º O atraso superior a 60 (sessenta) dias faculta à CONTRATADA suspender a execução dos serviços, mediante aviso prévio por escrito, sem prejuízo da cobrança dos valores devidos.`)}
+   ${t.mensal?cl('DO REAJUSTE',`Os honorários mensais serão reajustados anualmente, na data de aniversário deste contrato, pela variação acumulada do ${esc(C.indice)} nos últimos 12 (doze) meses, ou por outro índice que venha a substituí-lo. O valor também poderá ser revisto, de comum acordo, sempre que houver aumento relevante no volume de documentos, de funcionários ou de obrigações da CONTRATANTE.`):''}
+   ${cl('DA VIGÊNCIA E DA RESCISÃO',`Este contrato vigora por prazo indeterminado a partir de ${p.inicio?'1º de '+ppMesExt(p.inicio):'sua assinatura'}, podendo ser rescindido por qualquer das partes, sem multa, mediante aviso prévio por escrito com antecedência mínima de ${+C.avisoDias||30} (${extenso(+C.avisoDias||30).replace(/ (real|reais)$/,'')}) dias. Durante o aviso prévio os serviços continuarão a ser prestados e remunerados normalmente.<br>§1º O contrato poderá ser rescindido imediatamente em caso de descumprimento de qualquer cláusula pela outra parte.<br>§2º Na rescisão, a CONTRATADA devolverá os documentos da CONTRATANTE que estiverem em seu poder e as partes formalizarão a transferência da responsabilidade técnica, conforme as normas do Conselho Federal de Contabilidade.`)}
+   ${cl('DA CONFIDENCIALIDADE E DA PROTEÇÃO DE DADOS',`As partes comprometem-se a manter sigilo sobre todas as informações trocadas em razão deste contrato. A CONTRATADA tratará os dados pessoais recebidos exclusivamente para a execução dos serviços e o cumprimento de obrigações legais, nos termos da Lei nº 13.709/2018 (Lei Geral de Proteção de Dados), adotando medidas de segurança adequadas.`)}
+   ${cl('DA COMUNICAÇÃO',`As comunicações entre as partes poderão ser feitas por e-mail, WhatsApp ou outro meio eletrônico, para os contatos informados pelas partes, sendo considerados válidos para todos os efeitos deste contrato.`)}
+   ${extras.length?cl('DISPOSIÇÕES ESPECÍFICAS',extras.map(esc).join('<br>').replace(/\n/g,'<br>')):''}
+   ${cl('DO FORO',`As partes elegem o foro da Comarca de ${esc(C.foro)} para dirimir quaisquer questões oriundas deste contrato, com renúncia a qualquer outro, por mais privilegiado que seja.`)}
+   <p>E, por estarem assim justas e contratadas, as partes assinam o presente instrumento em 2 (duas) vias de igual teor e forma, na presença de 2 (duas) testemunhas, ou por meio eletrônico, o que terá a mesma validade.</p>
+   <p class="dt">${esc((C.foro||e.cidade||'').split('/')[0])}, ${ppDataExt(K.data)}.</p>
+   <div class="ass"><div><div class="ln"></div><b>CONTRATANTE</b><br>${esc(c.nome)}<br>${esc(c.rep||'')}${c.repCargo?' — '+esc(c.repCargo):''}</div><div><div class="ln"></div><b>CONTRATADA</b><br>${esc(C.razao)}<br>${esc(C.resp)}</div></div>
+   <div class="test"><div><b>Testemunha 1</b><br><br><div class="ln"></div>Nome:<br>CPF:</div><div><b>Testemunha 2</b><br><br><div class="ln"></div>Nome:<br>CPF:</div></div>
+  </div>`;
+}
+function ppHtml(titulo,corpo,imprimir){
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titulo)}</title><style>${PP_CSS}</style></head><body>`+
+   (imprimir?`<div class="np"><button onclick="print()">🖨 Imprimir / Salvar em PDF</button><div class="dica">✎ Você pode clicar no texto e ajustar o que quiser antes de imprimir (a mudança vale só para esta impressão).</div></div>`:'')+
+   (imprimir?corpo.replace('<div class="pg">','<div class="pg" contenteditable="true" spellcheck="true">'):corpo)+`</body></html>`;
+}
+function ppAbrir(titulo,corpo){ const w=window.open('','_blank'); if(!w) return alert('Libere as janelas pop-up deste site para abrir o documento.'); w.document.write(ppHtml(titulo,corpo,true)); w.document.close(); }
+function ppVer(id){ const p=ppGet(id); ppAbrir('Proposta '+p.num+' - '+p.cli.nome,ppDocProposta(p)); }
+async function ppContrato(id){
+  const p=ppGet(id);
+  if(!p.contrato){
+    if(p.status!=='aceita'&&!confirm('Esta proposta ainda não foi marcada como aceita.\n\nGerar o contrato mesmo assim? (Dica: use “✔ Aceita” para também cadastrar o cliente e o honorário.)')) return;
+    const falta=[!p.cli.doc&&'CNPJ/CPF',!ppEnd(p.cli)&&'endereço',onlyDig(p.cli.doc).length===14&&!p.cli.rep&&'representante legal'].filter(Boolean);
+    if(falta.length&&!confirm('Faltam dados do cliente para o contrato: '+falta.join(', ')+'.\nEles vão sair em branco (____) para preencher à mão.\n\nGerar assim mesmo? (Para completar, cancele e edite a proposta ✎.)')) return;
+    p.contrato={num:ppSeq('C',hoje()),data:hoje()}; await salvar(); render(); }
+  ppAbrir('Contrato '+p.contrato.num+' - '+p.cli.nome,ppDocContrato(p));
+}
+
+/* ---------- PDF + WHATSAPP ---------- */
+async function ppPdf(corpo,nome){
+  const html=ppHtml(nome,corpo,false).replace('</head>','<style>body{padding:0!important;background:#fff!important}.pg{max-width:none!important;padding:0 6px!important}</style></head>')
+    .replace('</body>','<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"><\/script></body>');
+  const f=document.createElement('iframe'); f.setAttribute('aria-hidden','true'); f.style.cssText='position:fixed;left:-10000px;top:0;width:760px;height:1100px;border:0';
+  try{
+    await new Promise((ok,falha)=>{ const t=setTimeout(()=>falha(new Error('tempo esgotado ao montar o PDF')),25000); f.onload=()=>{ clearTimeout(t); ok(); }; f.srcdoc=html; document.body.appendChild(f); });
+    const w=f.contentWindow; if(!w.html2pdf) throw new Error('a biblioteca de PDF não carregou (verifique a internet)');
+    const opt=w.JSON.parse(JSON.stringify({margin:[12,12,14,12],image:{type:'jpeg',quality:0.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','li','.cl','.ass','.test','.box','h2']}}));
+    const blob=await w.html2pdf().set(opt).from(f.contentDocument.querySelector('.pg')).outputPdf('blob');
+    return new File([blob],nome,{type:'application/pdf'});
+  } finally { f.remove(); }
+}
+function ppWhats(id,tipo){
+  const p=ppGet(id), e=D.cfg.esc, C=ppCfg(), c=p.cli, t=ppTot(p), ehC=tipo==='C';
+  let fone=onlyDig(c.whats||cli(p.clienteId)?.whats||''); if(fone&&fone.length<=11) fone='55'+fone;
+  const nome=ehC?ppNomeArq('Contrato',p.contrato.num,c.nome):ppNomeArq('Proposta',p.num,c.nome);
+  const msg=ehC?`Olá, ${c.contato||c.rep||c.nome}! Tudo bem?\n\nSegue o *Contrato de Prestação de Serviços Contábeis nº ${p.contrato.num}* da ${e.nome} com ${c.nome}, para conferência e assinatura.\n\nDepois de assinado, por favor nos devolva uma via (pode ser foto ou PDF por aqui mesmo).\n\nSeja muito bem-vindo(a)! Estamos à disposição.\n\nAtenciosamente,\n${C.resp}\n${e.nome}`
+   :`Olá, ${c.contato||c.nome}! Tudo bem?\n\nConforme conversamos, segue a *Proposta Comercial nº ${p.num}* da ${e.nome} para ${c.nome}.\n`+(t.mensal?`\n• Honorário mensal: *${brl(t.mensal)}*`:'')+(t.unico?`\n• Serviços avulsos: *${brl(t.unico)}*`:'')+`\n\nA proposta é válida até *${dt(ppValidaAte(p))}*. Qualquer dúvida, é só me chamar por aqui.\n\nAtenciosamente,\n${C.resp}\n${e.nome}`;
+  openModal(`<h2>💬 Enviar ${ehC?'contrato':'proposta'} pelo WhatsApp</h2><p><b>${esc(c.nome)}</b> — ${ehC?'Contrato '+esc(p.contrato.num):'Proposta '+esc(p.num)}</p>
+   <div class="form"><label>WhatsApp (com DDI 55 + DDD)<input id="waFone" value="${fone}"></label>
+    <label class="full">Mensagem (pode editar)<textarea id="waMsg" rows="11" style="width:100%;font-family:inherit;font-size:14px;padding:8px">${esc(msg)}</textarea></label></div>
+   <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">
+    <button class="b wa" id="ppShare" type="button" disabled>⏳ Preparando o PDF…</button>
+    <button class="b o" id="ppBaixar" type="button" disabled>⬇ Baixar PDF e abrir conversa</button>
+    <a id="ppSoMsg" class="b o" target="_blank" rel="noopener" href="#" style="text-decoration:none">Só a mensagem</a>
+    <button class="b o" data-act="fechar" type="button">Fechar</button></div>
+   <p class="muted" id="ppInfo" style="font-size:12px;margin-top:10px">📤 <b>Compartilhar</b> abre a janela de compartilhamento do aparelho: escolha o <b>WhatsApp</b> e o contato — o PDF vai anexado. A mensagem fica copiada: se não aparecer junto, cole (Ctrl+V ou toque e segure → Colar).</p>`,true);
+  const link=()=>'https://wa.me/'+onlyDig($('#waFone').value)+'?text='+encodeURIComponent($('#waMsg').value);
+  const so=$('#ppSoMsg'); so.href=link(); $('#waFone').oninput=$('#waMsg').oninput=()=>{ so.href=link(); };
+  const marcar=()=>{ if(!ehC&&p.status==='rascunho'){ p.status='enviada'; p.enviadaEm=hoje(); salvar(); render(); } };
+  so.onclick=()=>{ if(!onlyDig($('#waFone').value)) { alert('Informe o WhatsApp do cliente.'); return false; } so.href=link(); marcar(); };
+  let arq=null; const baixar=()=>{ const u=URL.createObjectURL(arq), a=document.createElement('a'); a.href=u; a.download=arq.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000); };
+  ppPdf(ehC?ppDocContrato(p):ppDocProposta(p),nome).then(f=>{ arq=f; const b=$('#ppShare'); if(!b||!b.isConnected) return; b.disabled=false; b.textContent='📤 Compartilhar (mensagem + PDF)'; $('#ppBaixar').disabled=false; })
+   .catch(err=>{ const b=$('#ppShare'); if(!b||!b.isConnected) return; b.textContent='PDF indisponível'; $('#ppInfo').innerHTML='⚠ Não foi possível montar o PDF ('+esc(err.message)+'). Use <b>Só a mensagem</b> e anexe o PDF salvo pelo botão 🖨 (Imprimir → Salvar em PDF).'; });
+  $('#ppBaixar').onclick=()=>{ if(!arq) return; if(!onlyDig($('#waFone').value)) return alert('Informe o WhatsApp do cliente.'); baixar(); marcar(); const w=window.open(link(),'_blank');
+    if(w){ closeModal(); toast('PDF baixado — arraste o arquivo '+arq.name+' para a conversa'); } else $('#ppInfo').innerHTML='📎 <b>O PDF foi baixado.</b> Clique em <b>Só a mensagem</b> e arraste o arquivo <b>'+esc(arq.name)+'</b> para a conversa.'; };
+  $('#ppShare').onclick=async()=>{ if(!arq) return; try{ await navigator.clipboard.writeText($('#waMsg').value); }catch(_){}
+    if(navigator.canShare&&navigator.share&&navigator.canShare({files:[arq]})){ try{ await navigator.share({files:[arq],text:$('#waMsg').value}); marcar(); closeModal(); toast('Enviado ✓'); return; }catch(err){ if(err.name==='AbortError') return; } }
+    $('#ppBaixar').onclick(); };
+}
+
+/* ---------- ACEITE: cadastra cliente, honorário, avulsos e contrato ---------- */
+function ppAceitar(id){
+  const p=ppGet(id), t=ppTot(p), c=cli(p.clienteId);
+  const catServ=D.cats.find(k=>k.tipo==='R'&&/servi|avuls|extra|abertura/i.test(k.nome))||D.cats.find(k=>k.tipo==='R'&&/honor/i.test(k.nome))||D.cats.find(k=>k.tipo==='R');
+  openModal(`<h2>✔ Proposta ${esc(p.num)} aceita</h2><p><b>${esc(p.cli.nome)}</b> · mensal <b>${brl(t.mensal)}</b>${t.unico?' · avulsos <b>'+brl(t.unico)+'</b>':''}</p>
+   <form id="frmAc" class="form">
+    ${c?`<label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="updHon" class="chk" ${t.mensal?'checked':''}> Atualizar o honorário mensal do cliente de <b>${brl(+c.hon||0)}</b> para <b>${brl(t.mensal)}</b>, vencimento dia ${p.dia}</label>
+       <label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="updDados" class="chk" checked> Atualizar endereço, contato e representante do cadastro com os dados da proposta</label>`
+     :`<div class="full hint">O cliente <b>${esc(p.cli.nome)}</b> será cadastrado em <b>Clientes e Honorários</b> como ativo${t.mensal?', com honorário de <b>'+brl(t.mensal)+'</b> e vencimento dia <b>'+p.dia+'</b> — entra automaticamente no “Gerar honorários do mês”'+(p.inicio?' a partir de '+ppMesExt(p.inicio):''):''}.</div>`}
+    ${t.unico?`<label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="lancUnico" class="chk" checked> Lançar os serviços avulsos (${brl(t.unico)}) no <b>Contas a Receber</b></label>
+     <label>Vencimento dos avulsos<input type="date" name="vencU" value="${addDias(hoje(),7)}"></label><label>Conta de recebimento<select name="contaId">${optsContas(asaasCfg().contaId)}</select></label>
+     <label>Categoria<select name="catId">${optsCats('R',catServ?.id)}</select></label>`:''}
+    <label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="gerarC" class="chk" checked> Gerar o <b>contrato</b> agora</label>
+    <div class="full row"><button class="b g">✔ Confirmar</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div></form>`);
+  $('#frmAc').onsubmit=async e=>{ e.preventDefault(); const F=e.target; const P=p.cli; let alvo=c;
+    const dados={contato:P.contato,whats:P.whats,email:P.email,cep:P.cep,logr:P.logr,nro:P.nro,compl:P.compl,bairro:P.bairro,cidade:P.cidade,uf:P.uf,rep:P.rep,repCpf:P.repCpf,repCargo:P.repCargo};
+    if(c){ if(F.updHon?.checked){ if(!(+c.hon>0)&&p.inicio) c.inicioHon=p.inicio; c.hon=t.mensal; c.dia=p.dia; } if(F.updDados?.checked){ Object.entries(dados).forEach(([k,v])=>{ if(v) c[k]=v; }); if(P.doc) c.doc=P.doc; } c.ativo=true; }
+    else { const dup=D.clientes.find(x=>P.doc&&onlyDig(x.doc)===onlyDig(P.doc));
+      if(dup&&confirm(`Já existe um cliente com este CNPJ/CPF: ${dup.nome}.\n\nOK = usar esse cadastro (e atualizar o honorário)\nCancelar = criar um cadastro novo`)){ alvo=dup; if(!(+dup.hon>0)&&p.inicio) dup.inicioHon=p.inicio; dup.hon=t.mensal||dup.hon; dup.dia=p.dia; dup.ativo=true; Object.entries(dados).forEach(([k,v])=>{ if(v) dup[k]=v; }); }
+      else { alvo={id:'C'+uid(),nome:P.nome,doc:P.doc,hon:t.mensal,dia:p.dia,inicioHon:p.inicio||'',catId:D.cats.find(k=>k.tipo==='R'&&/honor/i.test(k.nome))?.id||'',ativo:true,obs:'Desde a proposta '+p.num,...dados}; D.clientes.push(alvo); } }
+    p.clienteId=alvo.id;
+    if(t.unico&&F.lancUnico?.checked){ asArr(p.itens).filter(i=>i.tipo==='unico').forEach(i=>D.lanc.push({id:uid(),tipo:'R',desc:i.desc+((+i.qtd||1)>1?' ('+i.qtd+')':'')+' — proposta '+p.num,clienteId:alvo.id,pessoa:'',catId:F.catId.value,contaId:F.contaId.value,valor:r2((+i.qtd||1)*(+i.valor||0)),venc:F.vencU.value||hoje(),comp:(F.vencU.value||hoje()).slice(0,7),doc:'',obs:'Serviço avulso da proposta '+p.num})); }
+    p.status='aceita'; p.aceitaEm=hoje(); const gerar=F.gerarC.checked;
+    if(gerar&&!p.contrato) p.contrato={num:ppSeq('C',hoje()),data:hoje()};
+    await salvar(); closeModal(); render(); toast('Proposta aceita'+(c?'':' — cliente cadastrado'));
+    if(gerar) ppAbrir('Contrato '+p.contrato.num+' - '+p.cli.nome,ppDocContrato(p)); };
+}
+
+/* ---------- CATÁLOGO DE SERVIÇOS E MODELO DO CONTRATO ---------- */
+function ppCatalogo(){
+  const C=ppCfg(); let L=C.catalogo.map(s=>({...s}));
+  openModal(`<h2>🧾 Serviços e preços</h2><div class="hint">Estes serviços aparecem na lista da proposta, com o preço e o escopo já preenchidos (dá para mudar em cada proposta). O <b>escopo</b> vai na proposta e no contrato.</div>
+   <div id="ppCat"></div><div class="row" style="margin-top:10px"><button class="b o" type="button" id="ppCatAdd">+ Novo serviço</button><div style="flex:1"></div><button class="b g" type="button" id="ppCatSalvar">💾 Salvar</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div>`,true);
+  const des=()=>{ $('#ppCat').innerHTML=`<div class="scroll" style="max-height:58vh"><table><thead><tr><th>Serviço e escopo</th><th>Tipo</th><th>Unidade</th><th class="n">Preço (R$)</th><th></th></tr></thead><tbody>`+L.map((s,k)=>`<tr>
+    <td><input data-k="${k}" data-f="nome" value="${esc(s.nome)}" style="width:100%;min-width:220px"><textarea data-k="${k}" data-f="escopo" rows="2" style="width:100%;font-size:12px;margin-top:4px">${esc(s.escopo||'')}</textarea></td>
+    <td><select data-k="${k}" data-f="tipo"><option value="mensal">Mensal</option><option value="unico" ${s.tipo==='unico'?'selected':''}>Avulso</option></select></td>
+    <td><input data-k="${k}" data-f="unid" value="${esc(s.unid||'')}" placeholder="ex.: funcionário" style="width:110px"></td>
+    <td class="n"><input data-k="${k}" data-f="valor" value="${num(+s.valor||0)}" style="width:100px;text-align:right"></td>
+    <td><button class="b s r" type="button" data-rm="${k}">✖</button></td></tr>`).join('')+'</tbody></table></div>'; };
+  des();
+  $('#ppCat').addEventListener('input',e=>{ const k=e.target.dataset.k, f=e.target.dataset.f; if(k==null) return; L[k][f]=f==='valor'?parseMoney(e.target.value):e.target.value; });
+  $('#ppCat').addEventListener('click',e=>{ const r=e.target.closest('[data-rm]'); if(r&&confirm('Remover “'+(L[+r.dataset.rm].nome||'serviço')+'” do catálogo?')){ L.splice(+r.dataset.rm,1); des(); } });
+  $('#ppCatAdd').onclick=()=>{ L.push({id:'S'+uid(),nome:'',tipo:'mensal',unid:'',escopo:'',valor:0}); des(); const i=$$('#ppCat input[data-f="nome"]'); i[i.length-1].focus(); };
+  $('#ppCatSalvar').onclick=async()=>{ C.catalogo=L.filter(s=>String(s.nome).trim()).map(s=>({id:s.id||'S'+uid(),nome:String(s.nome).trim(),tipo:s.tipo==='unico'?'unico':'mensal',unid:String(s.unid||'').trim(),escopo:String(s.escopo||'').trim(),valor:+s.valor||0}));
+    await salvar(); closeModal(); render(); toast('Catálogo salvo'); };
+}
+function ppModelo(){
+  const C=ppCfg();
+  const campo=(k,rot,ex)=>`<label${ex&&ex.full?' class="full"':''}>${rot}${ex&&ex.area?`<textarea data-ppc="${k}" rows="${ex.area}">${esc(C[k]??'')}</textarea>`:`<input data-ppc="${k}" value="${esc(C[k]??'')}"${ex&&ex.n?' type="number" min="1"':''}>`}</label>`;
+  openModal(`<h2>📄 Modelo da proposta e do contrato</h2><div class="form">
+   <div class="full"><b>Contratada</b> (quem presta o serviço)</div>
+   ${campo('razao','Razão social',{full:1})}${campo('cnpj','CNPJ')}${campo('crc','Registro no CRC (opcional)')}${campo('end','Endereço completo',{full:1})}
+   ${campo('resp','Responsável que assina')}${campo('respCargo','Título na proposta')}${campo('respQualif','Qualificação no contrato',{full:1})}
+   <div class="full" style="border-top:1px solid #e4dcc6;padding-top:8px"><b>Regras do contrato</b></div>
+   ${campo('diaDocs','Cliente entrega os documentos até o dia',{n:1})}${campo('avisoDias','Aviso prévio para rescisão (dias)',{n:1})}${campo('indice','Índice de reajuste anual')}${campo('foro','Foro (cidade/UF)')}${campo('validade','Validade padrão da proposta (dias)',{n:1})}
+   <label>13º honorário em dezembro<select data-ppc="decimo"><option value="0">Não cobrar</option><option value="1" ${C.decimo?'selected':''}>Cobrar</option></select></label>
+   ${campo('extras','Cláusulas adicionais em todos os contratos (opcional)',{full:1,area:3})}
+   <div class="full" style="border-top:1px solid #e4dcc6;padding-top:8px"><b>Textos da proposta</b></div>
+   ${campo('intro','Apresentação (início da proposta)',{full:1,area:3})}${campo('diferenciais','Diferenciais (um por linha)',{full:1,area:4})}
+   <div class="full hint">Multa e juros por atraso vêm da configuração do Asaas em ⚙️ Cadastros (hoje: ${num(asaasCfg().multa)}% + ${num(asaasCfg().juros)}% ao mês). O logo e o endereço do cabeçalho vêm dos dados do escritório.</div>
+   <div class="full row"><button class="b g" type="button" id="ppModSalvar">💾 Salvar</button><button class="b o" type="button" id="ppModPadrao">Restaurar textos padrão</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div></div>`,true);
+  $('#ppModSalvar').onclick=async()=>{ $$('[data-ppc]').forEach(i=>{ const k=i.dataset.ppc; C[k]=k==='decimo'?i.value==='1':['diaDocs','avisoDias','validade'].includes(k)?Math.max(1,parseInt(i.value)||PP_PADRAO[k]):i.value.trim(); }); await salvar(); closeModal(); render(); toast('Modelo salvo'); };
+  $('#ppModPadrao').onclick=()=>{ if(!confirm('Voltar a apresentação e os diferenciais para o texto padrão?')) return; $('[data-ppc="intro"]').value=PP_PADRAO.intro; $('[data-ppc="diferenciais"]').value=PP_PADRAO.diferenciais; };
+}
+
+/* ---------- EVENTOS DA ABA ---------- */
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-pp]'); if(!t||!D) return; const a=t.dataset.pp, id=t.dataset.id; e.preventDefault();
+  const A={ nova:()=>ppForm(), editar:()=>ppForm(id), ver:()=>ppVer(id), whats:()=>ppWhats(id,'P'), whatsC:()=>ppWhats(id,'C'), contrato:()=>ppContrato(id), aceitar:()=>ppAceitar(id),
+    catalogo:ppCatalogo, modelo:ppModelo,
+    duplicar:()=>{ const p=ppGet(id); ppForm(null,{...JSON.parse(JSON.stringify(p)),data:hoje(),status:'rascunho',contrato:null,aceitaEm:null}); },
+    recusar:async()=>{ const p=ppGet(id); const m=prompt('Marcar a proposta '+p.num+' como recusada.\n\nMotivo (opcional — ajuda a entender as perdas):',''); if(m===null) return; p.status='recusada'; p.recusaMotivo=m.trim(); p.recusadaEm=hoje(); await salvar(); render(); },
+    excluir:async()=>{ const p=ppGet(id); if(!confirm('Excluir a proposta '+p.num+' ('+p.cli.nome+')'+(p.contrato?' e o contrato '+p.contrato.num:'')+'?\n\nO cadastro do cliente e os lançamentos não são apagados.')) return; D.propostas=D.propostas.filter(x=>x.id!==id); await salvar(); render(); toast('Proposta excluída'); }
+  };
+  if(A[a]) A[a]();
+});
+['#ppBusca','#ppSt'].forEach(s=>$(s).addEventListener('input',()=>{ PPF.busca=$('#ppBusca').value; PPF.st=$('#ppSt').value; rPropostas(); }));
 </script>
 </body>
 </html>
