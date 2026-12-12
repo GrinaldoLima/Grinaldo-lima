@@ -2,7 +2,7 @@
 // Sempre busca a versão mais nova na internet; a cópia guardada só é usada
 // para abrir a tela quando o celular está sem conexão.
 // Os dados (Firebase) e a pasta /api nunca passam por aqui.
-const CACHE = 'limafin-v4';
+const CACHE = 'limafin-v5';
 const BASICO = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', e => {
