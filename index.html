@@ -160,7 +160,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
   <button data-tab="pagar">💸 Despesas Profissionais</button>
   <button data-tab="pessoal">🏠 Despesas Pessoais</button>
   <button data-tab="recpessoal">💵 Receitas Pessoais</button>
-  <button data-tab="fluxo">🏦 Fluxo de Caixa</button>
+  <button data-tab="fluxo">🏦 Fluxo de Caixa Profissional</button>
+  <button data-tab="fluxopes">🏠 Fluxo de Caixa Pessoal</button>
   <button data-tab="clientes">🏢 Clientes e Honorários</button>
   <button data-tab="propostas">📝 Propostas e Contratos</button>
   <button data-tab="relatorios">📈 Relatórios</button>
@@ -201,7 +202,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     <div class="row noprint" style="margin-bottom:12px">
       <b>Período:</b> <input type="date" id="fIni"> até <input type="date" id="fFim">
       <select id="fConta"></select>
-      <select id="fMov"><option value="">Tudo (escritório + pessoal)</option><option value="P">🏠 Só pessoal</option><option value="E">🏢 Só escritório</option></select>
       <label class="muted"><input type="checkbox" id="fPrev" checked> Mostrar previstos (em aberto)</label>
       <div style="flex:1"></div>
       <button class="b o" data-act="transf">⇄ Transferência entre contas</button>
@@ -343,7 +343,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.11 (online, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.12 (online, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -500,11 +500,11 @@ function saldoTotal(ate){ return r2(D.contas.filter(c=>c.ativa!==false).reduce((
 
 /* ======================= NAVEGAÇÃO ======================= */
 let TAB='painel';
-function go(tab){ TAB=tab; $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab)); $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+tab)); render(); }
+function go(tab){ TAB=tab; $$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab)); $$('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+(tab==='fluxopes'?'fluxo':tab))); render(); }
 function render(){
   if(!D) return;
   $('#hdrSaldo').textContent=brl(saldoTotal(hoje())); $('#hdrEsc').textContent=(D.cfg.esc.nome||'')+' · Contas a receber e a pagar';
-  ({painel:rPainel,receber:()=>rLista('R'),pagar:()=>rLista('P'),pessoal:()=>rLista('P',true),recpessoal:()=>rLista('R',true),fluxo:rFluxo,clientes:rClientes,propostas:rPropostas,relatorios:rRel,config:rConfig})[TAB]();
+  ({painel:rPainel,receber:()=>rLista('R'),pagar:()=>rLista('P'),pessoal:()=>rLista('P',true),recpessoal:()=>rLista('R',true),fluxo:rFluxo,fluxopes:rFluxo,clientes:rClientes,propostas:rPropostas,relatorios:rRel,config:rConfig})[TAB]();
   renderBackupUI();
 }
 
@@ -1081,11 +1081,14 @@ async function syncAsaas(silencioso){
 function rFluxo(){
   if(!$('#fIni').value){ const m=hoje().slice(0,7); $('#fIni').value=m+'-01'; $('#fFim').value=diaNoMes(m,31); }
   const sel=$('#fConta'), cv=sel.value; sel.innerHTML='<option value="">Todas as contas</option>'+D.contas.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join(''); sel.value=cv;
-  const ini=$('#fIni').value, fim=$('#fFim').value, cid=sel.value, prev=$('#fPrev').checked, fm=$('#fMov').value;
-  const okMov=l=>!fm||(l.tipo!=='T'&&(fm==='P'?isPes(l):!isPes(l)));
+  const ini=$('#fIni').value, fim=$('#fFim').value, cid=sel.value, prev=$('#fPrev').checked, fm=TAB==='fluxopes'?'P':'E';
+  { const tb=$('#tab-fluxo [data-act="transf"]'); if(tb) tb.classList.toggle('hide',fm==='P'); }
+  const okMov=l=>fm==='P'?(l.tipo!=='T'&&isPes(l)):!isPes(l);
   const contas=cid?[cid]:D.contas.filter(c=>c.ativa!==false).map(c=>c.id);
   const saldoAte=d=>r2(contas.reduce((s,c)=>s+saldoConta(c,d),0));
-  let saldo=fm?0:saldoAte(addDias(ini,-1)); const sIni=saldo;
+  // saldo pessoal = tudo o que entrou menos o que saiu nas receitas/despesas pessoais; saldo profissional = saldo das contas menos o pessoal
+  const pesAte=d=>r2(D.lanc.reduce((s,l)=>{ if(l.tipo==='T'||!l.dataPag||l.dataPag>d||!contas.includes(l.contaId)||!isPes(l)) return s; const c=conta(l.contaId); if(c&&l.dataPag<(c.dataIni||'0000')) return s; return s+(l.tipo==='R'?valorPago(l):-valorPago(l)); },0));
+  const d0=addDias(ini,-1); let saldo=fm==='P'?pesAte(d0):r2(saldoAte(d0)-pesAte(d0)); const sIni=saldo;
   const mov=[];
   for(const l of D.lanc){
     if(!okMov(l)) continue;
@@ -1104,15 +1107,13 @@ function rFluxo(){
       <td>${esc(l.tipo==='T'?(conta(l.contaId)?.nome+' → '+conta(l.contaDest)?.nome):nomePessoa(l))}</td><td>${esc(l.desc)}${m.prev&&l.venc<hoje()?' <span class="tag t-err">vencido '+dt(l.venc)+'</span>':''}</td><td>${esc(l.tipo==='T'?'':(cat(l.catId)?.nome||''))}</td>
       <td>${esc(l.tipo==='T'?'':(conta(l.contaId)?.nome||''))}</td><td class="n ${m.v>=0?'pos':'neg'}">${m.v>=0?'+':'−'} ${num(Math.abs(m.v))}</td><td class="n"><b class="${saldo<0?'neg':''}">${num(saldo)}</b></td>
       <td class="noprint">${l.tipo==='T'?`<button class="b s r" data-act="excluir" data-id="${l.id}">🗑</button>`:(m.prev?`<button class="b s g" data-act="baixa" data-id="${l.id}">Baixar</button>`:'')}</td></tr>`; });
-  const res=r2(ent-sai), resPrev=r2(ent+pe-sai-ps), nomeMov=fm==='P'?'pessoais':fm==='E'?'do escritório':'realizadas';
-  const kRes=`<div class="kpi ${res>=0?'g':'r'}"><span>Entradas − Saídas${fm==='P'?' (pessoal)':fm==='E'?' (escritório)':''}</span><b class="${res>=0?'pos':'neg'}">${brl(res)}</b><em>${brl(ent)} − ${brl(sai)}${prev?`<br>Com previstos: ${brl(resPrev)}`:''}</em></div>`;
-  $('#fKpis').innerHTML=fm
-    ? `<div class="kpi g"><span>Entradas ${nomeMov}</span><b>${brl(ent)}</b>${prev&&pe?`<em>+${num(pe)} previsto</em>`:''}</div><div class="kpi r"><span>Saídas ${nomeMov}</span><b>${brl(sai)}</b>${prev&&ps?`<em>−${num(ps)} previsto</em>`:''}</div>`+kRes
-    : `<div class="kpi n"><span>Saldo inicial (${dt(ini)})</span><b>${brl(sIni)}</b></div><div class="kpi g"><span>Entradas realizadas</span><b>${brl(ent)}</b></div><div class="kpi r"><span>Saídas realizadas</span><b>${brl(sai)}</b></div>`+kRes+`<div class="kpi n"><span>Saldo realizado</span><b>${brl(saldoReal)}</b></div>`+
-      (prev?`<div class="kpi a"><span>Saldo previsto em ${dt(fim)}</span><b class="${saldo<0?'neg':''}">${brl(saldo)}</b><em>+${num(pe)} a receber · −${num(ps)} a pagar</em></div>`:'');
-  $('#fPrintTitle').textContent='Fluxo de caixa'+(fm==='P'?' pessoal':fm==='E'?' do escritório':'')+' — '+dt(ini)+' a '+dt(fim)+(cid?' — '+conta(cid).nome:'');
-  $('#tbFluxo').innerHTML=`<thead><tr><th>Data</th><th>Tipo</th><th>Cliente / favorecido</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="n">Valor</th><th class="n">${fm?'Acumulado':'Saldo'}</th><th class="noprint"></th></tr></thead><tbody>
-    ${fm?'':`<tr><td>${dt(ini)}</td><td colspan="6"><i>Saldo anterior</i></td><td class="n"><b>${num(sIni)}</b></td><td class="noprint"></td></tr>`}${rows.join('')}</tbody>`;
+  const res=r2(ent-sai), resPrev=r2(ent+pe-sai-ps);
+  $('#fKpis').innerHTML=`<div class="kpi n"><span>Saldo inicial (${dt(ini)})</span><b class="${sIni<0?'neg':''}">${brl(sIni)}</b></div><div class="kpi g"><span>Entradas realizadas</span><b>${brl(ent)}</b></div><div class="kpi r"><span>Saídas realizadas</span><b>${brl(sai)}</b></div>`+
+    `<div class="kpi ${res>=0?'g':'r'}"><span>Entradas − Saídas</span><b class="${res>=0?'pos':'neg'}">${brl(res)}</b><em>${brl(ent)} − ${brl(sai)}${prev?`<br>Com previstos: ${brl(resPrev)}`:''}</em></div><div class="kpi n"><span>Saldo realizado</span><b class="${saldoReal<0?'neg':''}">${brl(saldoReal)}</b></div>`+
+    (prev?`<div class="kpi a"><span>Saldo previsto em ${dt(fim)}</span><b class="${saldo<0?'neg':''}">${brl(saldo)}</b><em>+${num(pe)} a receber · −${num(ps)} a pagar</em></div>`:'');
+  $('#fPrintTitle').textContent='Fluxo de caixa '+(fm==='P'?'pessoal':'profissional')+' — '+dt(ini)+' a '+dt(fim)+(cid?' — '+conta(cid).nome:'');
+  $('#tbFluxo').innerHTML=`<thead><tr><th>Data</th><th>Tipo</th><th>Cliente / favorecido</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="n">Valor</th><th class="n">Saldo</th><th class="noprint"></th></tr></thead><tbody>
+    <tr><td>${dt(ini)}</td><td colspan="6"><i>Saldo anterior</i></td><td class="n"><b>${num(sIni)}</b></td><td class="noprint"></td></tr>${rows.join('')}</tbody>`;
 }
 
 /* ======================= CLIENTES ======================= */
@@ -1633,7 +1634,7 @@ $$('[data-cattipo]').forEach(b=>b.onclick=()=>{ CATT=b.dataset.cattipo; rConfig(
 $$('#relTabs button').forEach(b=>b.onclick=()=>{ REL=b.dataset.rel; rRel(); });
 ['#rAno','#rReg','#rIni','#rFim'].forEach(s=>$(s).addEventListener('input',rRel));
 $('#btnRelCsv').onclick=()=>csv(relCsv,'Relatorio_'+REL+'_'+hoje()+'.csv');
-['#fIni','#fFim','#fConta','#fPrev','#fMov'].forEach(s=>$(s).addEventListener('input',rFluxo));
+['#fIni','#fFim','#fConta','#fPrev'].forEach(s=>$(s).addEventListener('input',rFluxo));
 ['#cBusca','#cAtivo'].forEach(s=>$(s).addEventListener('input',rClientes));
 $('#pMes').addEventListener('input',rPainel);
 $('#inCsvCli').onchange=e=>{ if(e.target.files[0]) importCsvCli(e.target.files[0]); e.target.value=''; };
