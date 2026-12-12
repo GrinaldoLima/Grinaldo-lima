@@ -342,7 +342,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.10 (online, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.11 (online, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -1101,7 +1101,7 @@ function rFluxo(){
       <td>${esc(l.tipo==='T'?(conta(l.contaId)?.nome+' → '+conta(l.contaDest)?.nome):nomePessoa(l))}</td><td>${esc(l.desc)}${m.prev&&l.venc<hoje()?' <span class="tag t-err">vencido '+dt(l.venc)+'</span>':''}</td><td>${esc(l.tipo==='T'?'':(cat(l.catId)?.nome||''))}</td>
       <td>${esc(l.tipo==='T'?'':(conta(l.contaId)?.nome||''))}</td><td class="n ${m.v>=0?'pos':'neg'}">${m.v>=0?'+':'−'} ${num(Math.abs(m.v))}</td><td class="n"><b class="${saldo<0?'neg':''}">${num(saldo)}</b></td>
       <td class="noprint">${l.tipo==='T'?`<button class="b s r" data-act="excluir" data-id="${l.id}">🗑</button>`:(m.prev?`<button class="b s g" data-act="baixa" data-id="${l.id}">Baixar</button>`:'')}</td></tr>`; });
-  $('#fKpis').innerHTML=`<div class="kpi n"><span>Saldo inicial (${dt(ini)})</span><b>${brl(sIni)}</b></div><div class="kpi g"><span>Entradas realizadas</span><b>${brl(ent)}</b></div><div class="kpi r"><span>Saídas realizadas</span><b>${brl(sai)}</b></div><div class="kpi n"><span>Saldo realizado</span><b>${brl(saldoReal)}</b></div>`+
+  $('#fKpis').innerHTML=`<div class="kpi n"><span>Saldo inicial (${dt(ini)})</span><b>${brl(sIni)}</b></div><div class="kpi g"><span>Entradas realizadas</span><b>${brl(ent)}</b></div><div class="kpi r"><span>Saídas realizadas</span><b>${brl(sai)}</b></div><div class="kpi ${r2(ent-sai)>=0?'g':'r'}"><span>Entradas − Saídas</span><b class="${r2(ent-sai)>=0?'pos':'neg'}">${brl(r2(ent-sai))}</b><em>${brl(ent)} − ${brl(sai)}${prev?`<br>Com previstos: ${brl(r2(ent+pe-sai-ps))}`:''}</em></div><div class="kpi n"><span>Saldo realizado</span><b>${brl(saldoReal)}</b></div>`+
     (prev?`<div class="kpi a"><span>Saldo previsto em ${dt(fim)}</span><b class="${saldo<0?'neg':''}">${brl(saldo)}</b><em>+${num(pe)} a receber · −${num(ps)} a pagar</em></div>`:'');
   $('#fPrintTitle').textContent='Fluxo de caixa — '+dt(ini)+' a '+dt(fim)+(cid?' — '+conta(cid).nome:'');
   $('#tbFluxo').innerHTML=`<thead><tr><th>Data</th><th>Tipo</th><th>Cliente / favorecido</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="n">Valor</th><th class="n">Saldo</th><th class="noprint"></th></tr></thead><tbody>
