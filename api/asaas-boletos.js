@@ -70,28 +70,67 @@ function enderecoAsaas(c) {
   return e;
 }
 
-// Atualiza um cliente que já existe no Asaas: notificações desligadas + endereço do sistema
-async function sincronizaCliente(id, c, exigeEndereco, notifJaDesligada) {
+// Atualiza um cliente que já existe no Asaas com o endereço do sistema.
+// Se vier a configuração de avisos (av), também acerta o celular e os avisos automáticos.
+async function sincronizaCliente(id, c, exigeEndereco, _legado, av) {
   const end = enderecoAsaas(c);
-  if (!end && notifJaDesligada) return;
-  const corpo = Object.assign({ notificationDisabled: true }, end || {});
-  try {
-    await asaas('/customers/' + id, { method: 'POST', body: corpo });
-  } catch (e) {
-    if (exigeEndereco && end) throw erro('O Asaas não aceitou o endereço do cliente (' + e.message + '). Confira o CEP e o número no cadastro do cliente.', 400);
+  const corpo = Object.assign({}, end || {});
+  const fone = dig(c.whats).replace(/^55(?=\d{10,11}$)/, '');
+  if (av && fone.length >= 10) corpo.mobilePhone = fone;
+  if (Object.keys(corpo).length) {
+    try {
+      await asaas('/customers/' + id, { method: 'POST', body: corpo });
+    } catch (e) {
+      if (exigeEndereco && end) throw erro('O Asaas não aceitou o endereço do cliente (' + e.message + '). Confira o CEP e o número no cadastro do cliente.', 400);
+    }
   }
+  if (av) await configuraAvisos(id, av);
+}
+
+// Avisos automáticos do Asaas: SÓ WhatsApp e SÓ para cobrança vencida.
+// E-mail, SMS e ligação ficam sempre desligados para o cliente.
+// av = { whats: true/false, repetir: 1 | 7 | 15 | 30 (dias entre um aviso e outro) }
+async function configuraAvisos(id, av) {
+  const liga = !!(av && av.whats);
+  const rep = [1, 7, 15, 30].includes(+av.repetir) ? +av.repetir : 7;
+  if (liga) {
+    const lst = await asaas('/customers/' + id + '/notifications?limit=100');
+    const itens = (lst.data || []).map(n => {
+      const atraso = n.event === 'PAYMENT_OVERDUE';
+      const o = {
+        id: n.id,
+        enabled: atraso || !!n.emailEnabledForProvider, // e-mail para você (titular) continua como estava
+        emailEnabledForProvider: !!n.emailEnabledForProvider,
+        smsEnabledForProvider: false,
+        emailEnabledForCustomer: false,
+        smsEnabledForCustomer: false,
+        phoneCallEnabledForCustomer: false,
+        whatsappEnabledForCustomer: atraso
+      };
+      if (atraso && n.scheduleOffset) o.scheduleOffset = rep; // o aviso que se repete
+      return o;
+    });
+    if (itens.length) {
+      try {
+        await asaas('/notifications/batch', { method: 'PUT', body: { customer: id, notifications: itens } });
+      } catch (e) { // se o Asaas recusar o intervalo, grava sem mudar o intervalo
+        await asaas('/notifications/batch', { method: 'PUT', body: { customer: id, notifications: itens.map(({ scheduleOffset, ...r }) => r) } });
+      }
+    }
+  }
+  await asaas('/customers/' + id, { method: 'POST', body: { notificationDisabled: !liga } });
 }
 
 // Procura o cliente no Asaas pelo CPF/CNPJ; se não existir, cadastra.
-// Sempre deixa as notificações do Asaas DESLIGADAS (o cliente só recebe mensagens suas)
-// e leva junto o endereço cadastrado no sistema (exigido na nota fiscal).
-async function clienteAsaas(c, exigeEndereco) {
+// Cliente novo nasce com os avisos do Asaas DESLIGADOS; se vier "av", liga só o WhatsApp de atraso.
+// Leva junto o endereço cadastrado no sistema (exigido na nota fiscal).
+async function clienteAsaas(c, exigeEndereco, av) {
   const doc = dig(c.doc);
   if (doc.length !== 11 && doc.length !== 14) throw erro('Cliente sem CPF/CNPJ válido: ' + (c.nome || ''), 400);
   const busca = await asaas('/customers?cpfCnpj=' + doc + '&limit=1');
   if (busca.data && busca.data.length) {
     const ex = busca.data[0];
-    await sincronizaCliente(ex.id, c, exigeEndereco, ex.notificationDisabled);
+    await sincronizaCliente(ex.id, c, exigeEndereco, null, av);
     return ex.id;
   }
   const fone = dig(c.whats).replace(/^55(?=\d{10,11}$)/, '');
@@ -99,13 +138,16 @@ async function clienteAsaas(c, exigeEndereco) {
   const corpo = Object.assign({ name: c.nome, cpfCnpj: doc, notificationDisabled: true, externalReference: c.id || undefined }, end || {});
   if (/\S+@\S+\.\S+/.test(c.email || '')) corpo.email = c.email.trim();
   if (fone.length >= 10) corpo.mobilePhone = fone;
+  let id;
   try {
-    return (await asaas('/customers', { method: 'POST', body: corpo })).id;
+    id = (await asaas('/customers', { method: 'POST', body: corpo })).id;
   } catch (e) {
     if (exigeEndereco && end) throw erro('O Asaas não aceitou o cadastro do cliente (' + e.message + '). Confira o CEP e o número no cadastro do cliente.', 400);
     // se o e-mail/telefone/endereço estiver num formato que o Asaas não aceita, cadastra só com nome e documento
-    return (await asaas('/customers', { method: 'POST', body: { name: c.nome, cpfCnpj: doc, notificationDisabled: true } })).id;
+    id = (await asaas('/customers', { method: 'POST', body: { name: c.nome, cpfCnpj: doc, notificationDisabled: true } })).id;
   }
+  if (av && av.whats) await configuraAvisos(id, av);
+  return id;
 }
 
 async function beneficiario() {
@@ -152,7 +194,7 @@ module.exports = async (req, res) => {
         return res.json({ ok: true, ambiente: amb, saldo: s.balance, benef: ben });
       }
       case 'criar': {
-        const customer = await clienteAsaas(b.cliente || {});
+        const customer = await clienteAsaas(b.cliente || {}, false, b.avisos || null);
         const valor = Math.round(Number(b.valor) * 100) / 100;
         if (!(valor >= 5)) throw erro('O Asaas só emite boleto a partir de R$ 5,00.', 400);
         const corpo = {
@@ -164,6 +206,16 @@ module.exports = async (req, res) => {
         if (juros > 0) corpo.interest = { value: juros };
         const p = await asaas('/payments', { method: 'POST', body: corpo });
         return res.json({ ambiente: amb, ...(await dadosBoleto(p.id)) });
+      }
+      case 'avisosCliente': { // aplica a configuração de avisos a um cliente que já está no Asaas
+        const c = b.cliente || {}, doc = dig(c.doc);
+        if (doc.length !== 11 && doc.length !== 14) return res.json({ ok: false, motivo: 'sem CPF/CNPJ' });
+        const busca = await asaas('/customers?cpfCnpj=' + doc + '&limit=1');
+        if (!busca.data || !busca.data.length) return res.json({ ok: false, motivo: 'ainda não está no Asaas' });
+        const ex = busca.data[0];
+        await sincronizaCliente(ex.id, c, false, null, b.avisos || { whats: false });
+        const temCel = dig(c.whats).length >= 10 || !!ex.mobilePhone;
+        return res.json({ ok: true, celular: temCel });
       }
       case 'dados':
         return res.json({ ambiente: amb, ...(await dadosBoleto(b.id)) });
@@ -229,7 +281,7 @@ module.exports = async (req, res) => {
           corpo.payment = n.paymentId;
           // a nota usa o cliente da cobrança: atualiza o endereço dele antes de emitir
           const pg = await asaas('/payments/' + n.paymentId);
-          if (pg.customer) await sincronizaCliente(pg.customer, b.cliente || {}, true, true);
+          if (pg.customer) await sincronizaCliente(pg.customer, b.cliente || {}, true);
         } else corpo.customer = await clienteAsaas(b.cliente || {}, true);
         const inv = await asaas('/invoices', { method: 'POST', body: corpo });
         let fim = inv;
