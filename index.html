@@ -201,6 +201,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     <div class="row noprint" style="margin-bottom:12px">
       <b>Período:</b> <input type="date" id="fIni"> até <input type="date" id="fFim">
       <select id="fConta"></select>
+      <select id="fMov"><option value="">Tudo (escritório + pessoal)</option><option value="P">🏠 Só pessoal</option><option value="E">🏢 Só escritório</option></select>
       <label class="muted"><input type="checkbox" id="fPrev" checked> Mostrar previstos (em aberto)</label>
       <div style="flex:1"></div>
       <button class="b o" data-act="transf">⇄ Transferência entre contas</button>
@@ -1080,12 +1081,14 @@ async function syncAsaas(silencioso){
 function rFluxo(){
   if(!$('#fIni').value){ const m=hoje().slice(0,7); $('#fIni').value=m+'-01'; $('#fFim').value=diaNoMes(m,31); }
   const sel=$('#fConta'), cv=sel.value; sel.innerHTML='<option value="">Todas as contas</option>'+D.contas.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join(''); sel.value=cv;
-  const ini=$('#fIni').value, fim=$('#fFim').value, cid=sel.value, prev=$('#fPrev').checked;
+  const ini=$('#fIni').value, fim=$('#fFim').value, cid=sel.value, prev=$('#fPrev').checked, fm=$('#fMov').value;
+  const okMov=l=>!fm||(l.tipo!=='T'&&(fm==='P'?isPes(l):!isPes(l)));
   const contas=cid?[cid]:D.contas.filter(c=>c.ativa!==false).map(c=>c.id);
   const saldoAte=d=>r2(contas.reduce((s,c)=>s+saldoConta(c,d),0));
-  let saldo=saldoAte(addDias(ini,-1)); const sIni=saldo;
+  let saldo=fm?0:saldoAte(addDias(ini,-1)); const sIni=saldo;
   const mov=[];
   for(const l of D.lanc){
+    if(!okMov(l)) continue;
     if(l.dataPag && l.dataPag>=ini && l.dataPag<=fim){
       if(l.tipo==='T'){ const out=contas.includes(l.contaId), inn=contas.includes(l.contaDest); if(out&&!inn) mov.push({d:l.dataPag,l,v:-l.valor}); else if(inn&&!out) mov.push({d:l.dataPag,l,v:l.valor}); else if(out&&inn) mov.push({d:l.dataPag,l,v:0}); }
       else if(contas.includes(l.contaId)) mov.push({d:l.dataPag,l,v:l.tipo==='R'?valorPago(l):-valorPago(l)});
@@ -1094,18 +1097,22 @@ function rFluxo(){
     }
   }
   mov.sort((a,b)=>a.d.localeCompare(b.d)||(a.prev?1:0)-(b.prev?1:0));
-  let ent=0,sai=0,pe=0,ps=0, saldoReal=sIni, resE=0, resP=0;
-  const rows=mov.map(m=>{ saldo=r2(saldo+m.v); if(!m.prev){ saldoReal=r2(saldoReal+m.v); if(m.v>0) ent+=m.v; else sai-=m.v; if(m.l.tipo!=='T'){ if(isPes(m.l)) resP+=m.v; else resE+=m.v; } } else { if(m.v>0) pe+=m.v; else ps-=m.v; }
+  let ent=0,sai=0,pe=0,ps=0, saldoReal=sIni;
+  const rows=mov.map(m=>{ saldo=r2(saldo+m.v); if(!m.prev){ saldoReal=r2(saldoReal+m.v); if(m.v>0) ent+=m.v; else sai-=m.v; } else { if(m.v>0) pe+=m.v; else ps-=m.v; }
     const l=m.l; const tipoTxt=l.tipo==='T'?'Transferência':(l.tipo==='R'?'Entrada':'Saída');
     return `<tr class="${m.prev?'prev':''}"><td>${dt(m.d)}</td><td>${m.prev?'<span class="tag t-warn">Previsto</span>':`<span class="tag ${l.tipo==='R'?'t-ok':l.tipo==='P'?'t-err':'t-info'}">${tipoTxt}</span>`}</td>
       <td>${esc(l.tipo==='T'?(conta(l.contaId)?.nome+' → '+conta(l.contaDest)?.nome):nomePessoa(l))}</td><td>${esc(l.desc)}${m.prev&&l.venc<hoje()?' <span class="tag t-err">vencido '+dt(l.venc)+'</span>':''}</td><td>${esc(l.tipo==='T'?'':(cat(l.catId)?.nome||''))}</td>
       <td>${esc(l.tipo==='T'?'':(conta(l.contaId)?.nome||''))}</td><td class="n ${m.v>=0?'pos':'neg'}">${m.v>=0?'+':'−'} ${num(Math.abs(m.v))}</td><td class="n"><b class="${saldo<0?'neg':''}">${num(saldo)}</b></td>
       <td class="noprint">${l.tipo==='T'?`<button class="b s r" data-act="excluir" data-id="${l.id}">🗑</button>`:(m.prev?`<button class="b s g" data-act="baixa" data-id="${l.id}">Baixar</button>`:'')}</td></tr>`; });
-  $('#fKpis').innerHTML=`<div class="kpi n"><span>Saldo inicial (${dt(ini)})</span><b>${brl(sIni)}</b></div><div class="kpi g"><span>Entradas realizadas</span><b>${brl(ent)}</b></div><div class="kpi r"><span>Saídas realizadas</span><b>${brl(sai)}</b></div><div class="kpi ${r2(ent-sai)>=0?'g':'r'}"><span>Entradas − Saídas</span><b class="${r2(ent-sai)>=0?'pos':'neg'}">${brl(r2(ent-sai))}</b><em>${brl(ent)} − ${brl(sai)}<br>🏢 Escritório: <span class="${r2(resE)>=0?'pos':'neg'}">${brl(r2(resE))}</span><br>🏠 Pessoal: <span class="${r2(resP)>=0?'pos':'neg'}">${brl(r2(resP))}</span>${prev?`<br>Com previstos: ${brl(r2(ent+pe-sai-ps))}`:''}</em></div><div class="kpi n"><span>Saldo realizado</span><b>${brl(saldoReal)}</b></div>`+
-    (prev?`<div class="kpi a"><span>Saldo previsto em ${dt(fim)}</span><b class="${saldo<0?'neg':''}">${brl(saldo)}</b><em>+${num(pe)} a receber · −${num(ps)} a pagar</em></div>`:'');
-  $('#fPrintTitle').textContent='Fluxo de caixa — '+dt(ini)+' a '+dt(fim)+(cid?' — '+conta(cid).nome:'');
-  $('#tbFluxo').innerHTML=`<thead><tr><th>Data</th><th>Tipo</th><th>Cliente / favorecido</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="n">Valor</th><th class="n">Saldo</th><th class="noprint"></th></tr></thead><tbody>
-    <tr><td>${dt(ini)}</td><td colspan="6"><i>Saldo anterior</i></td><td class="n"><b>${num(sIni)}</b></td><td class="noprint"></td></tr>${rows.join('')}</tbody>`;
+  const res=r2(ent-sai), resPrev=r2(ent+pe-sai-ps), nomeMov=fm==='P'?'pessoais':fm==='E'?'do escritório':'realizadas';
+  const kRes=`<div class="kpi ${res>=0?'g':'r'}"><span>Entradas − Saídas${fm==='P'?' (pessoal)':fm==='E'?' (escritório)':''}</span><b class="${res>=0?'pos':'neg'}">${brl(res)}</b><em>${brl(ent)} − ${brl(sai)}${prev?`<br>Com previstos: ${brl(resPrev)}`:''}</em></div>`;
+  $('#fKpis').innerHTML=fm
+    ? `<div class="kpi g"><span>Entradas ${nomeMov}</span><b>${brl(ent)}</b>${prev&&pe?`<em>+${num(pe)} previsto</em>`:''}</div><div class="kpi r"><span>Saídas ${nomeMov}</span><b>${brl(sai)}</b>${prev&&ps?`<em>−${num(ps)} previsto</em>`:''}</div>`+kRes
+    : `<div class="kpi n"><span>Saldo inicial (${dt(ini)})</span><b>${brl(sIni)}</b></div><div class="kpi g"><span>Entradas realizadas</span><b>${brl(ent)}</b></div><div class="kpi r"><span>Saídas realizadas</span><b>${brl(sai)}</b></div>`+kRes+`<div class="kpi n"><span>Saldo realizado</span><b>${brl(saldoReal)}</b></div>`+
+      (prev?`<div class="kpi a"><span>Saldo previsto em ${dt(fim)}</span><b class="${saldo<0?'neg':''}">${brl(saldo)}</b><em>+${num(pe)} a receber · −${num(ps)} a pagar</em></div>`:'');
+  $('#fPrintTitle').textContent='Fluxo de caixa'+(fm==='P'?' pessoal':fm==='E'?' do escritório':'')+' — '+dt(ini)+' a '+dt(fim)+(cid?' — '+conta(cid).nome:'');
+  $('#tbFluxo').innerHTML=`<thead><tr><th>Data</th><th>Tipo</th><th>Cliente / favorecido</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="n">Valor</th><th class="n">${fm?'Acumulado':'Saldo'}</th><th class="noprint"></th></tr></thead><tbody>
+    ${fm?'':`<tr><td>${dt(ini)}</td><td colspan="6"><i>Saldo anterior</i></td><td class="n"><b>${num(sIni)}</b></td><td class="noprint"></td></tr>`}${rows.join('')}</tbody>`;
 }
 
 /* ======================= CLIENTES ======================= */
@@ -1626,7 +1633,7 @@ $$('[data-cattipo]').forEach(b=>b.onclick=()=>{ CATT=b.dataset.cattipo; rConfig(
 $$('#relTabs button').forEach(b=>b.onclick=()=>{ REL=b.dataset.rel; rRel(); });
 ['#rAno','#rReg','#rIni','#rFim'].forEach(s=>$(s).addEventListener('input',rRel));
 $('#btnRelCsv').onclick=()=>csv(relCsv,'Relatorio_'+REL+'_'+hoje()+'.csv');
-['#fIni','#fFim','#fConta','#fPrev'].forEach(s=>$(s).addEventListener('input',rFluxo));
+['#fIni','#fFim','#fConta','#fPrev','#fMov'].forEach(s=>$(s).addEventListener('input',rFluxo));
 ['#cBusca','#cAtivo'].forEach(s=>$(s).addEventListener('input',rClientes));
 $('#pMes').addEventListener('input',rPainel);
 $('#inCsvCli').onchange=e=>{ if(e.target.files[0]) importCsvCli(e.target.files[0]); e.target.value=''; };
