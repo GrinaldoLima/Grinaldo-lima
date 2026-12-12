@@ -87,33 +87,42 @@ async function sincronizaCliente(id, c, exigeEndereco, _legado, av) {
   if (av) await configuraAvisos(id, av);
 }
 
-// Avisos automáticos do Asaas: SÓ WhatsApp e SÓ para cobrança vencida.
-// E-mail, SMS e ligação ficam sempre desligados para o cliente.
-// av = { whats: true/false, repetir: 1 | 7 | 15 | 30 (dias entre um aviso e outro) }
+// Avisos automáticos do Asaas — SÓ pelo WhatsApp. E-mail, SMS e ligação ficam sempre desligados para o cliente.
+// av = { whats: aviso de atraso, repetir: 1|7|15|30 dias,
+//        novo: envia o boleto assim que for gerado, venc: lembrete no dia do vencimento }
+function algumAviso(av) { return !!(av && (av.whats || av.novo || av.venc)); }
 async function configuraAvisos(id, av) {
-  const liga = !!(av && av.whats);
+  const liga = algumAviso(av);
   const rep = [1, 7, 15, 30].includes(+av.repetir) ? +av.repetir : 7;
   if (liga) {
     const lst = await asaas('/customers/' + id + '/notifications?limit=100');
-    const itens = (lst.data || []).map(n => {
-      const atraso = n.event === 'PAYMENT_OVERDUE';
+    const data = lst.data || [];
+    // lembrete do vencimento: usa o aviso de offset 0; se não houver, adapta o primeiro de vencimento
+    const dues = data.filter(n => n.event === 'PAYMENT_DUEDATE_WARNING');
+    const dueAlvo = dues.find(n => !n.scheduleOffset) || dues[0];
+    const itens = data.map(n => {
+      const atraso = n.event === 'PAYMENT_OVERDUE' && !!av.whats;
+      const novo = n.event === 'PAYMENT_CREATED' && !!av.novo;
+      const venc = !!av.venc && dueAlvo && n.id === dueAlvo.id;
+      const zap = atraso || novo || venc;
       const o = {
         id: n.id,
-        enabled: atraso || !!n.emailEnabledForProvider, // e-mail para você (titular) continua como estava
+        enabled: zap || !!n.emailEnabledForProvider, // e-mail para você (titular) continua como estava
         emailEnabledForProvider: !!n.emailEnabledForProvider,
         smsEnabledForProvider: false,
         emailEnabledForCustomer: false,
         smsEnabledForCustomer: false,
         phoneCallEnabledForCustomer: false,
-        whatsappEnabledForCustomer: atraso
+        whatsappEnabledForCustomer: zap
       };
-      if (atraso && n.scheduleOffset) o.scheduleOffset = rep; // o aviso que se repete
+      if (atraso && n.scheduleOffset) o.scheduleOffset = rep; // o aviso de atraso que se repete
+      if (venc && n.scheduleOffset) o.scheduleOffset = 0;      // no próprio dia do vencimento
       return o;
     });
     if (itens.length) {
       try {
         await asaas('/notifications/batch', { method: 'PUT', body: { customer: id, notifications: itens } });
-      } catch (e) { // se o Asaas recusar o intervalo, grava sem mudar o intervalo
+      } catch (e) { // se o Asaas recusar algum intervalo, grava sem mudar os intervalos
         await asaas('/notifications/batch', { method: 'PUT', body: { customer: id, notifications: itens.map(({ scheduleOffset, ...r }) => r) } });
       }
     }
@@ -146,7 +155,7 @@ async function clienteAsaas(c, exigeEndereco, av) {
     // se o e-mail/telefone/endereço estiver num formato que o Asaas não aceita, cadastra só com nome e documento
     id = (await asaas('/customers', { method: 'POST', body: { name: c.nome, cpfCnpj: doc, notificationDisabled: true } })).id;
   }
-  if (av && av.whats) await configuraAvisos(id, av);
+  if (algumAviso(av)) await configuraAvisos(id, av);
   return id;
 }
 
