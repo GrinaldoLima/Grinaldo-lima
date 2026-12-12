@@ -34,10 +34,10 @@ header .sp{flex:1}
 .bkind.ok{background:#2d5a3d;color:#e3efe6}.bkind.warn{background:#8a6100;color:#fff3c4}
 .hsaldo{text-align:right;color:var(--gold2);font-size:12px}.hsaldo b{display:block;color:#fff;font-size:18px}
 nav{background:var(--navy2);display:flex;gap:2px;padding:0 16px;flex-wrap:wrap}
-nav button{background:none;border:none;color:#d8dcea;padding:12px 15px;cursor:pointer;font-size:14px;border-bottom:3px solid transparent}
+nav button{background:none;border:none;color:#d8dcea;padding:12px 11px;white-space:nowrap;cursor:pointer;font-size:14px;border-bottom:3px solid transparent}
 nav button.on{color:#fff;border-bottom-color:var(--gold);font-weight:600}
 nav button:hover{color:#fff}
-nav a.navlink{color:#d8dcea;padding:12px 15px;font-size:14px;text-decoration:none;border-bottom:3px solid transparent;margin-left:auto}
+nav a.navlink{color:#d8dcea;padding:12px 11px;white-space:nowrap;font-size:14px;text-decoration:none;border-bottom:3px solid transparent;margin-left:auto}
 nav a.navlink:hover{color:#fff;border-bottom-color:var(--gold2)}
 main{padding:20px 24px;max-width:1500px;margin:0 auto}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -156,14 +156,14 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
 </header>
 <nav>
   <button data-tab="painel" class="on">📊 Painel</button>
-  <button data-tab="receber">💰 Contas a Receber</button>
-  <button data-tab="pagar">💸 Despesas Profissionais</button>
-  <button data-tab="pessoal">🏠 Despesas Pessoais</button>
-  <button data-tab="recpessoal">💵 Receitas Pessoais</button>
-  <button data-tab="fluxo">🏦 Fluxo de Caixa Profissional</button>
-  <button data-tab="fluxopes">🏠 Fluxo de Caixa Pessoal</button>
-  <button data-tab="clientes">🏢 Clientes e Honorários</button>
-  <button data-tab="propostas">📝 Propostas e Contratos</button>
+  <button data-tab="receber">💰 A Receber</button>
+  <button data-tab="pagar">💸 Desp. Profissionais</button>
+  <button data-tab="pessoal">🏠 Desp. Pessoais</button>
+  <button data-tab="recpessoal">💵 Rec. Pessoais</button>
+  <button data-tab="fluxo">🏦 Fluxo Profissional</button>
+  <button data-tab="fluxopes">🏠 Fluxo Pessoal</button>
+  <button data-tab="clientes">🏢 Clientes</button>
+  <button data-tab="propostas">📝 Propostas</button>
   <button data-tab="relatorios">📈 Relatórios</button>
   <button data-tab="config">⚙️ Cadastros</button>
   <a class="navlink" href="/contabil.html">📒 Contabilidade</a>
@@ -343,7 +343,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.12 (online, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.13 (online, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
