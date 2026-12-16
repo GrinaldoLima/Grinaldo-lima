@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memória de cálculo Simples Nacional 2027</title>
+<meta name="claude:search" content="Calculadora que monta a memória de cálculo do DAS do Simples Nacional para 2027, com as tabelas da LC 214/2025 em que a CBS substitui PIS e Cofins e o IBS entra na partilha. A pessoa informa a receita dos meses, a folha e as receitas do mês por anexo, e vê RBT12, Fator R, alíquota efetiva e a partilha por tributo. Visual de livro-razão em azul-marinho, creme e verde. Também chamada de simulador de DAS ou conferência do PGDAS-D.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700&family=Libre+Baskerville:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e4,#14181f);--card:light-dark(#fffdf7,#1c222c);--ink:light-dark(#1b2433,#ece6d6);--mut:light-dark(#5b6474,#a6adba);--navy:#16264a;--gold:light-dark(#9a7418,#d9b45a);--green:light-dark(#1f5a3d,#6fbf91);--red:light-dark(#a3271c,#ff8f7f);--line:light-dark(#d9cfb5,#323a48)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+input,select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-height:44px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+button{min-height:44px;border-radius:6px;border:1px solid var(--navy);background:var(--navy);color:#fff;padding:8px 16px;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+pre,.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--navy);color:#f6f1e4;padding:28px 16px 30px}
+header .w{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+header h1{font:700 clamp(28px,4.4vw,44px)/1.08 "Libre Baskerville",Georgia,serif}
+header p{margin:8px 0 0;color:#cdd3df;max-width:62ch}
+header .tag{border:1px solid #d9b45a;color:#f0d68f;border-radius:99px;padding:6px 14px;font-size:14px}
+</style>
+<header><div class="w" style="margin-bottom:14px"><a href="/" style="color:#f0d68f;text-decoration:none;font-weight:600">← Lima Gestão Financeira</a><a href="/contabil.html" style="color:#cdd3df;text-decoration:none">📒 Contabilidade</a></div><div class="w">
+<div><h1>Memória de cálculo do Simples Nacional 2027</h1>
+<p>Confira o DAS de cada cliente com as tabelas novas da LC 214/2025: CBS no lugar de PIS e Cofins, IBS na partilha e RBT12 com um mês de defasagem.</p></div>
+<span class="tag">Lima Contabilidade · Anexos I a V · vigência 2027–2028</span>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:auto;padding:24px 16px 48px;display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}#out{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card h2{font-size:20px;margin-bottom:12px;color:var(--ink)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+label{display:block;font-size:14px;color:var(--mut);font-weight:600}
+label input,label select{margin-top:4px;color:var(--ink);font-weight:400}
+.hint{font-size:13px;color:var(--mut);margin:8px 0 0}
+.sample{display:inline-block;font-size:13px;background:light-dark(#efe3bf,#3a3220);color:var(--ink);border-radius:4px;padding:2px 8px;margin-bottom:10px}
+.months{display:grid;grid-template-columns:5.5em minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center}
+.months b{font-size:13px;color:var(--mut)}
+.months span{font-size:14px;font-weight:600}
+.months input{min-height:40px;padding:6px 8px}
+.row{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.flags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px}
+.flags label{display:flex;gap:6px;align-items:center;font-weight:400;color:var(--ink);min-height:36px}
+.flags input{width:20px;min-height:20px;height:20px;margin:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<main>
+<section id="in">
+<div class="card">
+<h2>Empresa e período</h2>
+<span class="sample">Valores de exemplo: troque pelos dados do cliente</span>
+<div class="grid">
+<label>Empresa<input id="emp" placeholder="Razão social"></label>
+<label>CNPJ<input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00"></label>
+<label>Período de apuração<select id="pa"></select></label>
+<label>IBS e CBS<select id="reg"><option value="puro">Dentro do DAS (Simples puro)</option><option value="hib">Fora do DAS (Simples híbrido)</option></select></label>
+</div>
+<div class="flags" style="margin-top:10px"><label><input type="checkbox" id="ini"> Empresa em início de atividade (RBT12 proporcional)</label></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+<h2>Receita e folha dos 12 meses do RBT12</h2>
+<p class="hint" style="margin:0 0 10px">Em 2027 o RBT12 e a folha (FS12) usam os 12 meses anteriores ao mês anterior ao período: o mês imediatamente anterior fica de fora.</p>
+<div class="months" id="months"></div>
+<p class="hint">Folha = salários, pró-labore, 13º, CPP e FGTS do mês. Só entra no cálculo do Fator R.</p>
+</div>
+
+<div class="card" style="margin-top:16px">
+<h2>Receitas do período de apuração</h2>
+<div id="rows"></div>
+<div class="bar"><button id="add" class="ghost" type="button">+ Adicionar receita</button></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+<h2>Conferência</h2>
+<div class="grid">
+<label>DAS gerado no PGDAS-D (R$)<input id="pg" inputmode="decimal" placeholder="0,00"></label>
+<label>Alíquota da CBS no regime regular (%)<input id="cbsr" inputmode="decimal" placeholder="só no híbrido"></label>
+<label>Créditos de CBS do mês (R$)<input id="cbsc" inputmode="decimal" placeholder="só no híbrido"></label>
+</div>
+<p class="hint">Os dois campos da CBS servem para estimar a guia separada do Simples híbrido. Use a alíquota oficial fixada para 2027. Em 2027 o regime regular só envolve a CBS.</p>
+</div>
+</section>
+
+<style>
+#out h2{font-size:22px}
+.kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));margin:14px 0}
+.kpi{border-top:3px solid var(--green);padding-top:8px}
+.kpi.g{border-color:var(--gold)}.kpi.n{border-color:var(--navy)}
+.kpi small{display:block;color:var(--mut);font-size:13px}
+.kpi strong{font-size:26px;font-variant-numeric:tabular-nums;line-height:1.2}
+.step{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.step h3{font-size:17px;margin-bottom:6px}
+.step h3 i{font-style:normal;color:var(--gold);margin-right:6px}
+.f{font-variant-numeric:tabular-nums;background:light-dark(#f3ecd9,#232a35);border-radius:6px;padding:8px 10px;font-size:14px;margin:6px 0;overflow-wrap:anywhere}
+td,th{border-bottom:1px solid var(--line);padding:6px 6px;font-size:14px;text-align:left}
+th{color:var(--mut);font-weight:600}
+td.num,th.num{text-align:right}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.warn{border-left:4px solid var(--red);padding:8px 12px;background:light-dark(#fbe9e5,#2e1d1b);border-radius:4px;font-size:14px;margin:8px 0}
+.ok{color:var(--green);font-weight:700}.bad{color:var(--red);font-weight:700}
+.x{color:var(--mut);text-decoration:line-through}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+<section id="out" class="card" aria-live="polite">
+<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center">
+<h2>Memória de cálculo</h2>
+<div class="bar"><button id="copy" type="button">Copiar memória</button><button id="reset" class="ghost" type="button">Limpar</button></div>
+</div>
+<div id="res"></div>
+<p class="hint">Tabelas: Anexos XVIII a XXII da LC 214/2025 (novos Anexos I a V da LC 123/2006), vigência 1º/1/2027 a 31/12/2028. Confira sempre com o PGDAS-D; casos como monofásicos, tributação fixa de ISS, anexo IV com CPP fora do DAS e sublimites estaduais diferentes pedem ajuste manual.</p>
+</section>
+</main>
+
+<script>
+{
+const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const T={
+ I:{n:'Anexo I · Comércio',c:['IRPJ','CSLL','CBS','CPP','ICMS','IBS'],a:[[180000,4,0],[360000,7.3,5940],[720000,9.5,13860],[1800000,10.7,22500],[3600000,14.3,87300],[4800000,18.9,378000]],
+  p:[[5.5,3.5,15.33,41.5,34,.17],[5.5,3.5,15.33,41.5,34,.17],[5.5,3.5,15.33,42,33.5,.17],[5.5,3.5,15.33,42,33.5,.17],[5.5,3.5,15.33,42,33.5,.17],[13.58,10.06,34.02,42.34,0,0]]},
+ II:{n:'Anexo II · Indústria',c:['IRPJ','CSLL','CBS','CPP','IPI','ICMS','IBS'],a:[[180000,4.5,0],[360000,7.8,5940],[720000,10,13860],[1800000,11.2,22500],[3600000,14.7,85500],[4800000,29.9,720000]],
+  p:[0,1,2,3,4].map(()=>[5.5,3.5,13.85,37.5,7.5,32,.15]).concat([[8.53,7.53,25.22,23.59,35.13,0,0]])},
+ III:{n:'Anexo III · Serviços',c:['IRPJ','CSLL','CBS','CPP','ISS','IBS'],a:[[180000,6,0],[360000,11.2,9360],[720000,13.5,17640],[1800000,16,35640],[3600000,21,125640],[4800000,32.9,648000]],
+  p:[[4,3.5,15.43,43.4,33.5,.17],[4,3.5,16.91,43.4,32,.19],[4,3.5,16.42,43.4,32.5,.19],[4,3.5,16.42,43.4,32.5,.19],[4,3.5,15.43,43.4,33.5,.17],[35.09,15.04,19.29,30.58,0,0]]},
+ IV:{n:'Anexo IV · Serviços (CPP fora do DAS)',c:['IRPJ','CSLL','CBS','ISS','IBS'],a:[[180000,4.5,0],[360000,9,8100],[720000,10.2,12420],[1800000,14,39780],[3600000,22,183780],[4800000,32.9,828000]],
+  p:[[18.8,15.2,21.26,44.5,.24],[19.8,15.2,24.73,40,.27],[20.8,15.2,23.74,40,.26],[17.8,19.2,22.75,40,.25],[18.8,19.2,21.76,40,.24],[53.71,21.59,24.7,0,0]]},
+ V:{n:'Anexo V · Serviços',c:['IRPJ','CSLL','CBS','CPP','ISS','IBS'],a:[[180000,15.5,0],[360000,18,4500],[720000,19.5,9900],[1800000,20.5,17100],[3600000,23,62100],[4800000,30.4,540000]],
+  p:[[25,15,16.96,28.85,14,.19],[23,15,16.96,27.85,17,.19],[24,15,17.95,23.85,19,.2],[21,15,18.94,23.85,21,.21],[23,12.5,16.96,23.85,23.5,.19],[35.1,15.54,19.78,29.58,0,0]]}
+};
+const ANX=[['I','Anexo I · Comércio'],['II','Anexo II · Indústria'],['III','Anexo III · Serviços'],['IV','Anexo IV · Serviços'],['V','Anexo V · Serviços'],['R','Anexo III ou V pelo Fator R']];
+const KEY='lima-simples2027-v1';
+const sample=()=>({emp:'Cliente Exemplo Ltda',cnpj:'',pa:5,reg:'puro',ini:false,pg:'',cbsr:'',cbsc:'',
+ rec:[38200,41500,39800,44100,46300,42900,47800,51200,49600,45300,52700,54100],
+ fol:[11800,11800,12100,12100,12400,12400,12400,12900,13500,12900,13200,13200],
+ rows:[{d:'Venda de mercadorias',a:'I',v:31800,st:false,ret:false,exp:false},{d:'Serviço de instalação',a:'R',v:14600,st:false,ret:true,exp:false}]});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+const start=d=>{S=(d&&d.rows)?d:(S&&S.rows?S:sample());init()};
+const $=id=>document.getElementById(id);
+const P=s=>{if(typeof s==='number')return s;s=String(s||'').trim();if(!s)return 0;s=s.replace(/[^\d,.-]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return parseFloat(s)||0};
+const R=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const N=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pc=(n,d=2)=>n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})+'%';
+const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const win=m=>{const out=[];for(let k=13;k>=2;k--){let mm=m-k,y=2027;while(mm<1){mm+=12;y--}out.push(MES[mm-1]+'/'+y)}return out};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+function init(){
+ $('pa').innerHTML=MES.map((m,i)=>`<option value="${i+1}">${m}/2027</option>`).join('');
+ for(const k of['emp','cnpj','pg','cbsr','cbsc'])$(k).value=S[k]||'';
+ $('pa').value=S.pa;$('reg').value=S.reg;$('ini').checked=!!S.ini;
+ drawMonths();drawRows();calc();
+}
+function drawMonths(){
+ const w=win(+S.pa);
+ $('months').innerHTML='<b>Mês</b><b>Receita bruta (R$)</b><b>Folha (R$)</b>'+w.map((l,i)=>`<span>${l}</span><input id="r${i}" data-k="rec" data-i="${i}" inputmode="decimal" aria-label="Receita ${l}" value="${S.rec[i]?N(S.rec[i]):''}"><input id="f${i}" data-k="fol" data-i="${i}" inputmode="decimal" aria-label="Folha ${l}" value="${S.fol[i]?N(S.fol[i]):''}">`).join('');
+}
+function drawRows(){
+ $('rows').innerHTML=S.rows.map((r,i)=>`<div class="row">
+ <label>Descrição<input id="d${i}" data-r="${i}" data-f="d" value="${esc(r.d)}"></label>
+ <label>Anexo<select id="a${i}" data-r="${i}" data-f="a">${ANX.map(([v,t])=>`<option value="${v}"${v===r.a?' selected':''}>${t}</option>`).join('')}</select></label>
+ <label>Receita do mês (R$)<input id="v${i}" data-r="${i}" data-f="v" inputmode="decimal" value="${r.v?N(r.v):''}"></label>
+ <div class="flags">
+ <label><input type="checkbox" id="st${i}" data-r="${i}" data-f="st"${r.st?' checked':''}> ICMS por substituição tributária</label>
+ <label><input type="checkbox" id="ret${i}" data-r="${i}" data-f="ret"${r.ret?' checked':''}> ISS retido pelo tomador</label>
+ <label><input type="checkbox" id="exp${i}" data-r="${i}" data-f="exp"${r.exp?' checked':''}> Exportação</label>
+ <button class="ghost" type="button" data-del="${i}" style="margin-left:auto">Remover</button>
+ </div></div>`).join('');
+}
+
+function faixa(t,rbt){let i=t.a.findIndex(x=>rbt<=x[0]);return i<0?5:i}
+function calc(){
+ const m=+S.pa,w=win(m);
+ const rows=S.rows.filter(r=>P(r.v)>0);
+ const recPA=rows.reduce((s,r)=>s+P(r.v),0);
+ let rbt=S.rec.reduce((s,v)=>s+P(v),0),fs=S.fol.reduce((s,v)=>s+P(v),0),txt=[],h='';
+ const filled=S.rec.filter(v=>P(v)>0).length;
+ let rbtNote=`Soma da receita de ${w[0]} a ${w[11]}`;
+ if(S.ini){if(filled){rbt=rbt/filled*12;fs=fs/filled*12;rbtNote=`Início de atividade: média de ${filled} ${filled>1?'meses':'mês'} × 12`}else{rbt=recPA*12;rbtNote='Início de atividade sem receita anterior: receita do período × 12'}}
+ const fr=rbt?fs/rbt:0, frAnx=fr>=.28?'III':'V';
+ let html='',tot={},totDAS=0,totRet=0,totFora=0,cbsFora=0,ibsFora=0,baseFora=0;
+ const warns=[];
+ if(rbt>4800000)warns.push('RBT12 acima de R$ 4.800.000,00: limite do Simples ultrapassado. Avalie a exclusão do regime.');
+ else if(rbt>3600000)warns.push('RBT12 acima do sublimite de R$ 3.600.000,00: ICMS e ISS saem do DAS e são pagos pelo regime normal. A 6ª faixa abaixo já mostra só os tributos federais.');
+ if(S.reg==='hib')warns.push('Simples híbrido: CBS e IBS saem do DAS e são apurados pelo regime regular. Em 2027 só a CBS é efetivamente apurada fora.');
+ h+=`<div class="kpis" id="k"></div>`;
+ h+=warns.map(x=>`<div class="warn">${x}</div>`).join('');
+ h+=`<div class="step"><h3><i>1</i>RBT12 (receita bruta dos 12 meses)</h3><div class="f">${rbtNote} = <b>${R(rbt)}</b></div></div>`;
+ txt.push(`MEMÓRIA DE CÁLCULO · SIMPLES NACIONAL · PA ${MES[m-1]}/2027`,`Empresa: ${S.emp||'-'}${S.cnpj?' · CNPJ '+S.cnpj:''}`,`IBS/CBS: ${S.reg==='hib'?'fora do DAS (híbrido)':'dentro do DAS'}`,'',`1) RBT12: ${rbtNote} = ${R(rbt)}`);
+ const usaR=rows.some(r=>r.a==='R');
+ if(usaR||rows.some(r=>r.a==='V'||r.a==='III')){
+  h+=`<div class="step"><h3><i>2</i>Fator R</h3><div class="f">FS12 ${R(fs)} ÷ RBT12 ${R(rbt)} = <b>${pc(fr*100)}</b> → ${fr>=.28?'igual ou acima de 28%: Anexo III':'abaixo de 28%: Anexo V'}</div>${usaR?'':'<p class="hint">Nenhuma receita marcada como “Anexo III ou V pelo Fator R”; o resultado é só informativo.</p>'}</div>`;
+  txt.push(`2) Fator R: ${R(fs)} / ${R(rbt)} = ${pc(fr*100)} -> Anexo ${frAnx}`);
+ }
+ const anxUsed=[...new Set(rows.map(r=>r.a==='R'?frAnx:r.a))];
+ h+=`<div class="step"><h3><i>3</i>Alíquota efetiva por anexo</h3>`;
+ txt.push('','3) Alíquota efetiva = (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12');
+ const ef={};
+ for(const k of anxUsed){const t=T[k],f=faixa(t,rbt),[,al,pd]=t.a[f];const e=rbt?Math.max(0,(rbt*al/100-pd)/rbt):t.a[0][1]/100;ef[k]={e,f};
+  h+=`<div class="f"><b>${t.n}</b> · ${f+1}ª faixa · nominal ${pc(al)} · dedução ${R(pd)}<br>(${N(rbt)} × ${pc(al)} − ${N(pd)}) ÷ ${N(rbt)} = <b>${pc(e*100,5)}</b></div>`;
+  txt.push(`   ${t.n}: ${f+1}ª faixa, nominal ${pc(al)}, dedução ${R(pd)} -> efetiva ${pc(e*100,5)}`)}
+ if(!rows.length)h+='<p class="hint">Informe ao menos uma receita do período.</p>';
+ h+='</div>';
+ h+=`<div class="step"><h3><i>4</i>Partilha por receita</h3>`;
+ txt.push('','4) Partilha por receita');
+ rows.forEach(r=>{
+  const k=r.a==='R'?frAnx:r.a,t=T[k],{e,f}=ef[k],v=P(r.v),pct=t.p[f].slice(),cols=t.c;
+  const iss=cols.indexOf('ISS');let capNote='';
+  if(iss>=0&&e*pct[iss]/100>.05){const isP=5/e;const rest=100-pct[iss],keep=100-isP;for(let j=0;j<pct.length;j++)if(j!==iss)pct[j]=pct[j]/rest*keep;pct[iss]=isP;capNote=`ISS limitado a 5% da receita; a diferença foi repassada proporcionalmente aos demais tributos.`}
+  const sum=t.p[f].reduce((a,b)=>a+b,0);
+  const out=c=>(c==='ICMS'&&r.st)?'ICMS-ST':(c==='ISS'&&r.ret)?'retido':(r.exp&&['CBS','IBS','ICMS','ISS','IPI'].includes(c))?'exportação':(S.reg==='hib'&&(c==='CBS'||c==='IBS'))?'híbrido':'';
+  let rowsH='',das=0;
+  cols.forEach((c,j)=>{if(!pct[j])return;const val=r2(v*e*pct[j]/100),o=out(c);
+   if(o){if(o==='retido')totRet+=val;else totFora+=val;if(o==='híbrido'){if(c==='CBS')cbsFora+=val;else ibsFora+=val}}else{das+=val;tot[c]=(tot[c]||0)+val}
+   rowsH+=`<tr><td>${c}</td><td class="num">${pc(pct[j])}</td><td class="num">${pc(e*pct[j],5)}</td><td class="num${o?' x':''}">${N(val)}</td><td>${o?'fora do DAS: '+o:''}</td></tr>`});
+  if(S.reg==='hib'&&!r.exp)baseFora+=v;
+  totDAS+=das;
+  h+=`<div class="f" style="background:none;padding:6px 0"><b>${esc(r.d||'Receita')}</b> · ${t.n} · ${R(v)} × ${pc(e*100,5)} = ${R(v*e)}</div>
+  ${capNote?`<p class="hint">${capNote}</p>`:''}${Math.abs(sum-100)>.001?`<p class="hint">Na tabela legal desta faixa a partilha soma ${pc(sum)}; o cálculo usa os percentuais como publicados.</p>`:''}
+  <div class="scroll"><table><thead><tr><th>Tributo</th><th class="num">Partilha</th><th class="num">Sobre a receita</th><th class="num">Valor (R$)</th><th>Obs.</th></tr></thead><tbody>${rowsH}<tr class="tot"><td colspan="3">No DAS</td><td class="num">${N(das)}</td><td></td></tr></tbody></table></div>`;
+  txt.push(`   ${r.d||'Receita'} (${t.n}) ${R(v)} x ${pc(e*100,5)}`);
+  cols.forEach((c,j)=>{if(pct[j]){const o=out(c);txt.push(`     ${c.padEnd(5)} ${pc(pct[j]).padStart(7)}  ${N(r2(v*e*pct[j]/100)).padStart(12)}${o?'  (fora do DAS: '+o+')':''}`)}});
+  txt.push(`     No DAS: ${R(das)}`);
+ });
+ h+='</div>';
+ const keys=Object.keys(tot);
+ h+=`<div class="step"><h3><i>5</i>Resumo do DAS</h3><div class="scroll"><table><thead><tr><th>Tributo</th><th class="num">Valor (R$)</th></tr></thead><tbody>${keys.map(c=>`<tr><td>${c}</td><td class="num">${N(tot[c])}</td></tr>`).join('')}<tr class="tot"><td>Total do DAS</td><td class="num">${N(totDAS)}</td></tr></tbody></table></div>`;
+ if(totRet)h+=`<p class="hint">ISS retido pelos tomadores (não entra no DAS): ${R(totRet)}.</p>`;
+ txt.push('','5) Resumo do DAS',...keys.map(c=>`   ${c.padEnd(5)} ${N(tot[c]).padStart(12)}`),`   TOTAL DAS: ${R(totDAS)}`);
+ if(totRet)txt.push(`   ISS retido (fora do DAS): ${R(totRet)}`);
+ let cbsGuia=null;
+ if(S.reg==='hib'){
+  const al=P(S.cbsr),cr=P(S.cbsc);
+  h+=`<div class="f">Parcela de CBS que sairia no DAS: ${R(cbsFora)} · IBS: ${R(ibsFora)}</div>`;
+  if(al){cbsGuia=Math.max(0,r2(baseFora*al/100-cr));h+=`<div class="f">CBS regime regular (estimativa): ${R(baseFora)} × ${pc(al)} − créditos ${R(cr)} = <b>${R(cbsGuia)}</b></div>`;txt.push(`   CBS regime regular: ${R(baseFora)} x ${pc(al)} - ${R(cr)} = ${R(cbsGuia)}`)}
+  else h+='<p class="hint">Informe a alíquota da CBS em Conferência para estimar a guia separada.</p>';
+ }
+ h+='</div>';
+ const pg=P(S.pg);
+ if(pg){const d=r2(pg-totDAS);h+=`<div class="step"><h3><i>6</i>Conferência com o PGDAS-D</h3><div class="f">PGDAS-D ${R(pg)} − calculado ${R(totDAS)} = <span class="${Math.abs(d)<=.05?'ok':'bad'}">${R(d)}</span> ${Math.abs(d)<=.05?'· confere (diferença de arredondamento)':'· verificar'}</div></div>`;txt.push('',`6) PGDAS-D ${R(pg)} | calculado ${R(totDAS)} | diferença ${R(d)}`)}
+ $('res').innerHTML=h;
+ const efm=recPA?totDAS/recPA*100:0;
+ $('k').innerHTML=[['n','RBT12',R(rbt)],['','Receita do mês',R(recPA)],['g','Total do DAS',R(totDAS)],['','Efetiva sobre o mês',pc(efm,2)]].map(([c,l,v])=>`<div class="kpi ${c}"><small>${l}</small><strong>${v}</strong></div>`).join('');
+ window._txt=txt.join('\n');
+ save();
+}
+document.addEventListener('input',e=>{const el=e.target;
+ if(el.dataset.k){S[el.dataset.k][+el.dataset.i]=P(el.value)}
+ else if(el.dataset.r!==undefined){const r=S.rows[+el.dataset.r],f=el.dataset.f;r[f]=el.type==='checkbox'?el.checked:f==='v'?P(el.value):el.value}
+ else if(['emp','cnpj','pg','cbsr','cbsc'].includes(el.id))S[el.id]=el.value;
+ else if(el.id==='reg')S.reg=el.value;
+ else if(el.id==='ini')S.ini=el.checked;
+ else return;calc()});
+document.addEventListener('change',e=>{const el=e.target;
+ if(el.id==='pa'){S.pa=+el.value;drawMonths();calc()}
+ else if(el.id==='reg'||el.id==='ini'||el.dataset.r!==undefined){el.dispatchEvent(new Event('input',{bubbles:true}))}});
+document.addEventListener('focusout',e=>{const el=e.target;if((el.dataset.k||el.dataset.f==='v')&&el.value)el.value=N(P(el.value))});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.del!==undefined){S.rows.splice(+b.dataset.del,1);drawRows();calc()}
+ else if(b.id==='add'){S.rows.push({d:'',a:'III',v:0,st:false,ret:false,exp:false});drawRows();calc()}
+ else if(b.id==='reset'){S={emp:'',cnpj:'',pa:S.pa,reg:'puro',ini:false,pg:'',cbsr:'',cbsc:'',rec:Array(12).fill(0),fol:Array(12).fill(0),rows:[{d:'',a:'I',v:0,st:false,ret:false,exp:false}]};init()}
+ else if(b.id==='copy'){navigator.clipboard?.writeText(window._txt).then(()=>{b.textContent='Copiado';setTimeout(()=>b.textContent='Copiar memória',1500)}).catch(()=>{b.textContent='Não foi possível copiar'})}});
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
