@@ -724,7 +724,7 @@ function whats(id){
   const venc=status(l)==='vencido'; const bol=boletoAtivo(l)?l.asaas:null;
   const pdfOk=!!(bol&&!l.dataPag&&!PAGO_ASAAS.includes(bol.status));
   const msg=`- MENSAGEM AUTOMÁTICA DO SISTEMA LIMA GESTÃO -\n\nOlá, ${c.contato||c.nome}! Tudo bem?\n\n${venc?'Identificamos em aberto':'Passando para lembrar'} o pagamento referente a *${l.desc}*${l.comp?' (competência '+fmtMes(l.comp)+')':''}, no valor de *${brl(l.valor)}*, com vencimento ${venc?'em':'em'} *${dt(bol&&bol.venc>=hoje()?bol.venc:l.venc)}*.`+
-   (bol?((bol.pix?`\n\n*PIX copia e cola* (cai na hora):\n${bol.pix}`:'')+(bol.linha?`\n\n*Linha digitável do boleto:*\n${fmtLinha(bol.linha)}`:'')):(e.pix?`\n\nChave PIX: *${e.pix}*`:''))+`\n\n${venc?'Se o pagamento já foi feito, por favor desconsidere esta mensagem e nos envie o comprovante.':'Qualquer dúvida, estamos à disposição.'}\n\nAtenciosamente,\n${e.resp}\n${e.nome}`;
+   (bol?((bol.pix?`\n\n*PIX copia e cola* (cai na hora):\n${bol.pix}`:'')+(bol.linha?`\n\n*Linha digitável do boleto:*\n${fmtLinha(bol.linha)}`:'')):(e.pix?`\n\nChave PIX: *${e.pix}*`:''))+`\n\n${venc?'Se o pagamento já foi feito, por favor desconsidere esta mensagem e nos envie o comprovante.':'Qualquer dúvida, estamos à disposição.'}\n\nAtenciosamente,\nDepartamento Fiscal\nLima Contabilidade`;
   const link=()=>'https://wa.me/'+onlyDig($('#waFone').value)+'?text='+encodeURIComponent($('#waMsg').value);
   openModal(`<h2>💬 Cobrar no WhatsApp</h2>
    <p><b>${esc(c.nome)}</b> — ${esc(l.desc)} · <b>${brl(l.valor)}</b></p>
@@ -1538,7 +1538,7 @@ function msgAtraso(x){
   const fecha={L:'Se já pagou, por favor desconsidere e nos envie o comprovante. Qualquer dúvida, estamos à disposição.',
     A:'Pedimos, por gentileza, que regularize o quanto antes. Se já pagou, envie o comprovante para darmos baixa. Se precisar combinar outra data, é só responder esta mensagem.',
     U:'Pedimos que regularize com urgência para mantermos os serviços em dia. Se já pagou, envie o comprovante. Caso precise de um acordo, responda esta mensagem que combinamos a melhor forma.'}[n];
-  return `${abre}\n\n${lin}${juros}${pag}\n\n${fecha}\n\nAtenciosamente,\n${e.resp}\n${e.nome}`;
+  return `${abre}\n\n${lin}${juros}${pag}\n\n${fecha}\n\nAtenciosamente,\nDepartamento Fiscal\nLima Contabilidade`;
 }
 function linkAtraso(x,msg){ return 'https://wa.me/'+x.fone+'?text='+encodeURIComponent(msg||msgAtraso(x)); }
 async function marcarCobrado(x){ const h=hoje(); x.itens.forEach(l=>{ l.cobrado=(l.cobrado||0)+1; l.ultCobr=h; }); await salvar(); }
