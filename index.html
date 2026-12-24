@@ -344,7 +344,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.14 (online, envio dos boletos a todos de uma vez, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.15 (online, copiar despesas para o próximo mês, envio dos boletos a todos de uma vez, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -559,6 +559,7 @@ function rLista(t,pes){
      <div class="row noprint" style="margin-bottom:12px">
       <button class="b ${t==='R'?'g':'r'}" data-act="novo" data-tipo="${K}">+ ${t==='R'?(pes?'Nova receita pessoal':'Novo recebimento'):pes?'Nova despesa pessoal':'Nova despesa profissional'}</button>
       ${esc_?'<button class="b gold" data-act="gerarHon">⚙ Gerar honorários do mês</button> <button class="b o" data-act="asaasSync" title="Consulta no Asaas quem já pagou e dá baixa">🔄 Atualizar pagamentos (Asaas)</button> <button class="b wa" data-act="envAbrir" title="Gera e envia pelo WhatsApp os boletos de todos os clientes do mês, de uma só vez">📲 Enviar boletos a todos</button> <button class="b r" data-act="atrasoAbrir" data-atrbtn title="Clientes com honorários vencidos — cobrar no WhatsApp com 1 clique">⏰ Em atraso</button>':''}
+      ${t==='P'?`<button class="b gold" data-act="copiaMes" data-tipo="${K}" title="Lança no mês seguinte as despesas que se repetem">📅 Copiar para o próximo mês</button>`:''}
       <div style="flex:1"></div>
       <select data-lf="per"><option value="mes">Vencimento no mês</option><option value="todos">Todos os períodos</option></select>
       <input type="month" data-lf="mes">
@@ -649,6 +650,67 @@ function formLanc(t,id){
       }
     }
     await salvar(); closeModal(); toast('Salvo'); render(); };
+}
+/* ======================= COPIAR DESPESAS PARA O PRÓXIMO MÊS ======================= */
+const semAcento=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+// Adianta um mês/parcela no texto: "dez/2026" → "jan/2027", "12/2026" → "01/2027", "1/2" no final → "2/2"
+function descProxMes(d){
+  return String(d||'')
+    .replace(new RegExp('\\b('+MESES.join('|')+')/(\\d{4})\\b','gi'),(m,a,y)=>{ const n=addMes(y+'-'+String(MESES.indexOf(a.toLowerCase())+1).padStart(2,'0'),1); const nm=MESES[+n.slice(5)-1]; return (a===a.toUpperCase()?nm.toUpperCase():nm)+'/'+n.slice(0,4); })
+    .replace(/(^|[^\d/])(0?[1-9]|1[0-2])\/(20\d{2})\b/g,(m,p,a,y)=>{ const n=addMes(y+'-'+a.padStart(2,'0'),1); return p+n.slice(5)+'/'+n.slice(0,4); })
+    .replace(/(^|[^\d/])(\d{1,2})\/(\d{1,2})\s*$/,(m,p,a,b)=>+a>=1&&+a<+b?p+String(+a+1).padStart(a.length,'0')+'/'+b:m);
+}
+function ultimaParcela(x){ const m=String(x.parc||'').match(/^(\d+)\/(\d+)$/)||String(x.desc||'').match(/(?:^|[^\d/])(\d{1,2})\/(\d{1,2})\s*$/); return !!m&&+m[2]>1&&+m[1]===+m[2]; }
+function motivoNaoRepete(x){
+  const s=semAcento(x.desc+' '+nomePessoa(x)+' '+(cat(x.catId)?.nome||''));
+  if(x.tarifaDe||/tarifa asaas/.test(s)) return 'Tarifa do Asaas';
+  if(/\bferias\b/.test(s)) return 'Férias';
+  if(/\b(decimo terceiro|13 ?[ºo°]|13 salario)(?=\W|$)/.test(s)) return '13º salário';
+  if(/\brescis(ao|oria|orias|orio|orios)\b/.test(s)) return 'Rescisão';
+  if(ultimaParcela(x)) return 'Última parcela';
+  return '';
+}
+// Para cada despesa do mês de origem, procura a correspondente já lançada no destino (cada uma só conta uma vez)
+function jaNoMes(orig,dest){
+  const ch=(x,d)=>[x.catId,semAcento(nomePessoa(x)),semAcento(d)].join('|'); const usados=new Set(), out={};
+  const acha=(x,fn)=>{ if(out[x.id]) return; const y=dest.find(l=>!usados.has(l.id)&&fn(l)); if(y){ usados.add(y.id); out[x.id]=y; } };
+  orig.forEach(x=>acha(x,l=>l.copiaDe===x.id));
+  orig.forEach(x=>acha(x,l=>!!x.serie&&l.serie===x.serie));
+  orig.forEach(x=>acha(x,l=>ch(l,l.desc)===ch(x,descProxMes(x.desc))||ch(l,l.desc)===ch(x,x.desc)));
+  return out;
+}
+function formCopiaMes(K,mesOrig){
+  const pes=K==='PP', de=mesOrig||LF[K].mes||hoje().slice(0,7), para=addMes(de,1);
+  const doMes=m=>D.lanc.filter(l=>l.tipo==='P'&&isPes(l)===pes&&l.venc.slice(0,7)===m);
+  const l=doMes(de).sort((a,c)=>a.venc.localeCompare(c.venc)||nomePessoa(a).localeCompare(nomePessoa(c))), ja=jaNoMes(l,doMes(para));
+  const info=l.map(x=>({x,ja:ja[x.id],mot:motivoNaoRepete(x)}));
+  // primeiro o que vai ser copiado; depois o que costuma não se repetir; por fim o que já existe
+  const ordem=i=>i.ja?2:i.mot?1:0; info.sort((a,b)=>ordem(a)-ordem(b));
+  openModal(`<h2>📅 Copiar despesas ${pes?'pessoais':'profissionais'} para ${fmtMes(para)}</h2>
+   <div class="row" style="margin-bottom:10px"><label>Copiar do mês <input type="month" id="cpDe" value="${de}"></label></div>
+   <p>Marque o que se repete e ajuste a descrição, o vencimento e o valor. Tudo entra em <b>${fmtMes(para)}</b> como <b>em aberto</b>; ${fmtMes(de)} não muda.</p>
+   <form id="frmCp">
+    <div class="scroll" style="max-height:50vh"><table><thead><tr><th><input type="checkbox" class="chk" id="cpAll" title="Marcar / desmarcar todas"></th><th>Fornecedor / favorecido</th><th>Descrição</th><th>Categoria</th><th>Vencimento</th><th class="n">Valor (R$)</th></tr></thead><tbody>${
+    info.map(({x,ja,mot})=>`<tr data-cp="${x.id}"><td><input type="checkbox" class="chk" data-c="ok" ${ja?'disabled':mot?'':'checked'}></td><td><b>${esc(nomePessoa(x)||'—')}</b>${ja?` <span class="tag t-ok">Já existe em ${fmtMes(para)}</span>`:mot?` <span class="tag t-warn">${mot}</span>`:''}</td>
+     <td><input data-c="desc" aria-label="Descrição" value="${esc(ja?ja.desc:descProxMes(x.desc))}" style="width:100%;min-width:200px" ${ja?'disabled':''}></td><td>${esc(cat(x.catId)?.nome||'—')}</td>
+     <td><input type="date" data-c="venc" aria-label="Vencimento" value="${ja?ja.venc:diaNoMes(para,+x.venc.slice(8,10))}" min="${para}-01" max="${diaNoMes(para,31)}" ${ja?'disabled':''}></td>
+     <td class="n"><input data-c="valor" aria-label="Valor" inputmode="decimal" value="${num(ja?ja.valor:x.valor)}" style="width:110px;text-align:right" ${ja?'disabled':''}></td></tr>`).join('')||`<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">Nenhuma despesa com vencimento em ${fmtMes(de)}.</td></tr>`}</tbody></table></div>
+    <div class="row" style="margin-top:12px"><b id="cpTot"></b><div style="flex:1"></div><button class="b g" type="submit" id="cpOk">Copiar</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div>
+   </form>`,true);
+  const F=$('#frmCp'), c=(tr,k)=>tr.querySelector(`[data-c="${k}"]`), linhas=()=>$$('#frmCp [data-cp]'), marc=()=>linhas().filter(tr=>c(tr,'ok').checked);
+  const upd=()=>{ const m=marc(), n=m.length; $('#cpTot').textContent=`${n} despesa(s) · ${brl(r2(m.reduce((s,tr)=>s+parseMoney(c(tr,'valor').value),0)))}`; const b=$('#cpOk'); b.disabled=!n; b.textContent=`Copiar ${n} para ${fmtMes(para)}`; const liv=linhas().filter(tr=>!c(tr,'ok').disabled); $('#cpAll').checked=liv.length>0&&n===liv.length; };
+  F.addEventListener('input',upd); upd();
+  $('#cpAll').onchange=e=>{ linhas().forEach(tr=>{ const k=c(tr,'ok'); if(!k.disabled) k.checked=e.target.checked; }); upd(); };
+  $('#cpDe').onchange=e=>{ if(e.target.value) formCopiaMes(K,e.target.value); };
+  F.onsubmit=async e=>{ e.preventDefault(); const novos=[];
+    for(const tr of marc()){ const x=l.find(y=>y.id===tr.dataset.cp), desc=c(tr,'desc').value.trim(), valor=parseMoney(c(tr,'valor').value), venc=c(tr,'venc').value;
+      if(!desc||valor<=0||venc.slice(0,7)!==para){ c(tr,!desc?'desc':valor<=0?'valor':'venc').focus(); return toast('Confira descrição, valor e vencimento de '+(nomePessoa(x)||x.desc)); }
+      novos.push({tipo:'P',desc,clienteId:x.clienteId||'',pessoa:x.pessoa||'',catId:x.catId,contaId:x.contaId||'',doc:'',obs:x.obs||'',valor,venc,comp:addMes(x.comp||de,1),serie:'',parc:'',copiaDe:x.id}); }
+    if(!novos.length) return;
+    $('#cpOk').disabled=true;
+    novos.forEach(n=>D.lanc.push({id:uid(),...n}));
+    Object.assign(LF[K],{per:'mes',mes:para,st:'',cat:'',busca:''}); $$('#tab-'+(pes?'pessoal':'pagar')+' [data-lf]').forEach(el=>{ el.value=LF[K][el.dataset.lf]; });
+    await salvar(); closeModal(); render(); toast(`${novos.length} despesa(s) copiada(s) para ${fmtMes(para)}`); };
 }
 function formBaixa(ids){
   ids=[].concat(ids); const ls=ids.map(i=>D.lanc.find(l=>l.id===i)).filter(l=>l&&!l.dataPag); if(!ls.length) return toast('Nada para baixar');
@@ -1639,7 +1701,7 @@ $$('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-act]'); if(!t) return; const a=t.dataset.act, id=t.dataset.id;
   const A={
-    fechar:closeModal, novo:()=>formLanc(t.dataset.tipo), editar:()=>formLanc(null,id), baixa:()=>formBaixa(id), estorno:()=>estornar(id), excluir:()=>excluir(id),
+    fechar:closeModal, copiaMes:()=>formCopiaMes(t.dataset.tipo), novo:()=>formLanc(t.dataset.tipo), editar:()=>formLanc(null,id), baixa:()=>formBaixa(id), estorno:()=>estornar(id), excluir:()=>excluir(id),
     recibo:()=>recibo(id), whats:()=>whats(id), transf:formTransf,
     baixaLote:()=>{ const ids=$$('.sel'+t.dataset.tipo+':checked').map(i=>i.value); if(!ids.length) return toast('Marque os lançamentos na primeira coluna'); formBaixa(ids); },
     csvLista:()=>{ const tp=t.dataset.tipo; const l=$('#tab-'+(tp==='R'?'receber':tp==='RP'?'recpessoal':tp==='PP'?'pessoal':'pagar'))._lista||[]; csv([['Vencimento',tp==='R'?'Cliente':tp==='RP'?'Fonte / pagador':'Fornecedor','Descrição','Categoria','Valor','Situação','Pago em','Valor pago','Conta','Forma','Documento'],...l.map(x=>[dt(x.venc),nomePessoa(x),x.desc,cat(x.catId)?.nome||'',num(x.valor),status(x),dt(x.dataPag),x.dataPag?num(valorPago(x)):'',conta(x.contaId)?.nome||'',x.forma||'',x.doc||''])],(tp==='R'?'Contas_a_Receber_':tp==='RP'?'Receitas_Pessoais_':tp==='PP'?'Despesas_Pessoais_':'Despesas_Profissionais_')+hoje()+'.csv'); },
