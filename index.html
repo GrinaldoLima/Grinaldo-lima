@@ -120,6 +120,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
   .scroll{max-height:none;overflow:visible;border:none}
   th{background:#ddd!important;color:#000!important}
   .printhead{display:block!important}
+  #tab-clientes .card{padding:0}
+  #tbCli{font-size:11px} #tbCli td,#tbCli th{padding:4px 5px} #tbCli tr{break-inside:avoid} #tbCli th{position:static}
+  #tbCli tfoot{display:table-row-group}
 }
 .printhead{display:none;margin-bottom:10px}
 </style>
@@ -222,13 +225,15 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     <button class="b o" data-act="reajuste">% Reajustar honorários</button>
     <button class="b o" data-act="coraClientes" title="Escolha quais clientes são cobrados pela Lima Consultoria, na conta Cora">⛪ Separar igrejas e associações (Cora)</button>
     <label class="b o">📋 Importar lista (CSV)<input type="file" id="inCsvCli" accept=".csv,.txt" hidden></label>
+    <button class="b o" onclick="window.print()" title="Imprime os clientes que estão na tela, respeitando a busca e o filtro">🖨 Imprimir lista</button>
     <div style="flex:1"></div>
     <input id="cBusca" placeholder="🔎 Buscar cliente" style="min-width:240px">
     <select id="cAtivo"><option value="1">Ativos</option><option value="0">Inativos</option><option value="">Todos</option></select>
   </div>
-  <div class="kpis" id="cKpis"></div>
+  <div class="printhead"><h2 id="cPrintTitle" style="font-family:Georgia"></h2></div>
+  <div class="kpis noprint" id="cKpis"></div>
   <div class="card"><div class="scroll"><table id="tbCli"></table></div>
-  <p class="muted" style="font-size:12px">CSV (separado por ponto e vírgula): <code>nome;cnpj_cpf;whatsapp;email;honorario;dia_vencimento</code></p></div>
+  <p class="muted noprint" style="font-size:12px">CSV (separado por ponto e vírgula): <code>nome;cnpj_cpf;whatsapp;email;honorario;dia_vencimento</code></p></div>
 </section>
 
 <!-- PROPOSTAS E CONTRATOS -->
@@ -1314,7 +1319,8 @@ function rClientes(){
     return `<tr><td><b>${esc(c.nome)}</b>${c.emp==='cora'?' <span class="tag t-warn">⛪ Lima Consultoria · Cora</span>':''}${c.obs?'<br><span class="muted" style="font-size:12px">'+esc(c.obs)+'</span>':''}</td><td style="white-space:nowrap">${fmtDoc(c.doc)}</td><td>${esc(c.contato||'')}${c.whats?'<br><span class="muted">'+esc(c.whats)+'</span>':''}</td>
      <td class="n"><b>${num(c.hon)}</b></td><td>${c.dia||''}</td><td class="n">${vab?num(vab):'—'}</td><td class="n ${vv?'neg':''}">${vv?num(vv):'—'}</td><td>${c.ativo!==false?'<span class="tag t-ok">Ativo</span>':'<span class="tag t-err">Inativo</span>'}</td>
      <td class="noprint" style="white-space:nowrap">${ab.length?`<button class="b s g" data-act="cliReceber" data-id="${c.id}" title="Registrar pagamento do que está em aberto">✔ Receber</button> `:''}<button class="b s o" data-act="cliExtrato" data-id="${c.id}">📄 Extrato</button> <button class="b s o" data-act="cliEditar" data-id="${c.id}">✎</button> <button class="b s r" data-act="cliExcluir" data-id="${c.id}">🗑</button></td></tr>`; }).join('')+
-   (l.length?'':'<tr><td colspan="9" class="muted" style="text-align:center;padding:30px">Nenhum cliente. Clique em “+ Novo cliente” ou importe uma lista.</td></tr>')+`</tbody><tfoot><tr><td colspan="3">${l.length} cliente(s)</td><td class="n">${num(r2(l.reduce((s,c)=>s+(+c.hon||0),0)))}</td><td colspan="5"></td></tr></tfoot>`;
+   (l.length?'':'<tr><td colspan="9" class="muted" style="text-align:center;padding:30px">Nenhum cliente. Clique em “+ Novo cliente” ou importe uma lista.</td></tr>')+`</tbody><tfoot><tr><td colspan="3">${l.length} cliente(s)</td><td class="n">${num(r2(l.reduce((s,c)=>s+(+c.hon||0),0)))}</td><td colspan="4"></td><td class="noprint"></td></tr></tfoot>`;
+  $('#cPrintTitle').textContent=`Lista de clientes${at==='1'?' ativos':at==='0'?' inativos':''}${b?' — busca: “'+$('#cBusca').value.trim()+'”':''} — ${dt(hoje())}`;
 }
 function formCli(id){
   const c=id?cli(id):null;
