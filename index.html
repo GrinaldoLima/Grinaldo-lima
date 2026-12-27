@@ -220,6 +220,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     <button class="b g" data-act="cliNovo">+ Novo cliente</button>
     <button class="b gold" data-act="gerarHon">⚙ Gerar honorários do mês</button>
     <button class="b o" data-act="reajuste">% Reajustar honorários</button>
+    <button class="b o" data-act="coraClientes" title="Escolha quais clientes são cobrados pela Lima Consultoria, na conta Cora">⛪ Separar igrejas e associações (Cora)</button>
     <label class="b o">📋 Importar lista (CSV)<input type="file" id="inCsvCli" accept=".csv,.txt" hidden></label>
     <div style="flex:1"></div>
     <input id="cBusca" placeholder="🔎 Buscar cliente" style="min-width:240px">
@@ -344,7 +345,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.15 (online, copiar despesas para o próximo mês, envio dos boletos a todos de uma vez, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.16 (online, igrejas e associações separadas na Lima Consultoria / Cora, copiar despesas para o próximo mês, envio dos boletos a todos de uma vez, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -550,7 +551,7 @@ function rPainel(){
 function stTag(l){ const s=status(l); if(s==='pago') return `<span class="tag t-ok">${l.tipo==='R'?'Recebido':'Pago'}</span>`; if(s==='vencido') return `<span class="tag t-err">Vencido ${diasEntre(l.venc,hoje())}d</span>`; if(l.venc===hoje()) return '<span class="tag t-warn">Vence hoje</span>'; return '<span class="tag t-info">Em aberto</span>'; }
 
 /* ======================= LISTAS RECEBER / PAGAR ======================= */
-const LF={RP:{per:'mes',mes:'',st:'',busca:'',cat:''},R:{per:'mes',mes:'',st:'',busca:'',cat:''},P:{per:'mes',mes:'',st:'',busca:'',cat:''},PP:{per:'mes',mes:'',st:'',busca:'',cat:''}};
+const LF={RP:{per:'mes',mes:'',st:'',busca:'',cat:''},R:{per:'mes',mes:'',st:'',busca:'',cat:'',emp:''},P:{per:'mes',mes:'',st:'',busca:'',cat:''},PP:{per:'mes',mes:'',st:'',busca:'',cat:''}};
 function rLista(t,pes){
   pes=!!pes; const K=pes?(t==='R'?'RP':'PP'):t; const esc_=t==='R'&&!pes;
   const sec=$('#tab-'+(t==='R'?(pes?'recpessoal':'receber'):pes?'pessoal':'pagar')); const f=LF[K]; if(!f.mes) f.mes=hoje().slice(0,7);
@@ -564,6 +565,7 @@ function rLista(t,pes){
       <select data-lf="per"><option value="mes">Vencimento no mês</option><option value="todos">Todos os períodos</option></select>
       <input type="month" data-lf="mes">
       <select data-lf="st"><option value="">Todos os status</option><option value="aberto">Em aberto (a vencer)</option><option value="vencido">Vencidos</option><option value="naopago">Em aberto + vencidos</option><option value="pago">${t==='R'?'Recebidos':'Pagos'}</option></select>
+      ${esc_?'<select data-lf="emp" title="Empresa que recebe"><option value="">Todas as empresas</option><option value="gt">G T de Lima (Asaas)</option><option value="cora">Lima Consultoria (Cora)</option></select>':''}
       <select data-lf="cat"></select>
       <input data-lf="busca" placeholder="🔎 Buscar" style="width:200px">
      </div>
@@ -585,6 +587,7 @@ function rLista(t,pes){
   if(f.per==='mes') l=l.filter(x=>x.venc.slice(0,7)===f.mes);
   if(f.st==='naopago') l=l.filter(x=>!x.dataPag); else if(f.st) l=l.filter(x=>status(x)===f.st);
   if(f.cat) l=l.filter(x=>x.catId===f.cat);
+  if(esc_&&f.emp) l=l.filter(x=>usaCora(x)===(f.emp==='cora'));
   if(b) l=l.filter(x=>(x.desc+' '+nomePessoa(x)+' '+(x.doc||'')+' '+(cat(x.catId)?.nome||'')).toLowerCase().includes(b)||num(x.valor).includes(b));
   l.sort((a,c)=>a.venc.localeCompare(c.venc)||nomePessoa(a).localeCompare(nomePessoa(c)));
   const tot=r2(l.reduce((s,x)=>s+x.valor,0)), pg=r2(l.filter(x=>x.dataPag).reduce((s,x)=>s+valorPago(x),0)), ab=r2(l.filter(x=>!x.dataPag).reduce((s,x)=>s+x.valor,0)), vc=r2(l.filter(x=>status(x)==='vencido').reduce((s,x)=>s+x.valor,0));
@@ -594,8 +597,8 @@ function rLista(t,pes){
   sec.querySelector('[data-tb]').innerHTML=`<thead><tr><th class="noprint"><input type="checkbox" class="chk" data-selall="${K}"></th><th>Vencimento</th><th>${t==='R'?(pes?'Fonte / pagador':'Cliente'):'Fornecedor / favorecido'}</th><th>Descrição</th><th>Categoria</th><th class="n">Valor</th><th>Situação</th><th>Pago em</th><th class="n">Valor pago</th><th class="noprint">Ações</th></tr></thead><tbody>`+
    l.map(x=>`<tr><td class="noprint"><input type="checkbox" class="chk sel${K}" value="${x.id}" ${x.dataPag?'disabled':''}></td><td>${dt(x.venc)}</td><td><b>${esc(nomePessoa(x))}</b></td>
     <td>${esc(x.desc)}${x.parc?` <span class="tag t-info">${x.parc}</span>`:''}${x.doc?`<br><span class="muted" style="font-size:12px">Doc: ${esc(x.doc)}</span>`:''}</td>
-    <td>${esc(cat(x.catId)?.nome||'—')}</td><td class="n"><b>${num(x.valor)}</b></td><td>${stTag(x)}${bolTag(x)}${nfTag(x)}</td><td>${dt(x.dataPag)}</td><td class="n">${x.dataPag?num(valorPago(x)):''}</td>
-    <td class="noprint" style="white-space:nowrap">${x.dataPag?`<button class="b s o" data-act="estorno" data-id="${x.id}" title="Desfazer baixa">↺</button>${esc_?` <button class="b s o" data-act="recibo" data-id="${x.id}" title="Emitir recibo">🧾 Recibo</button>${x.clienteId?(x.nf&&x.nf.status!=='CANCELED'&&x.nf.status!=='ERROR'?` <button class="b s gold" data-act="nfMenu" data-id="${x.id}" title="Nota fiscal">📄 NF</button>`:` <button class="b s o" data-act="nfForm" data-id="${x.id}" title="Emitir nota fiscal de serviço">📄 Nota fiscal</button>`):''}`:''}`:`<button class="b s g" data-act="baixa" data-id="${x.id}">${t==='R'?'Receber':'Pagar'}</button>${esc_&&x.clienteId?(boletoAtivo(x)?` <button class="b s gold" data-act="bolMenu" data-id="${x.id}" title="Boleto emitido">🏦 Boleto</button>`:` <button class="b s o" data-act="bolGerar" data-id="${x.id}" title="Gerar boleto + PIX pelo Asaas">🏦 Gerar boleto</button>`)+` <button class="b s wa" data-act="whats" data-id="${x.id}" title="Cobrar no WhatsApp">💬</button>`:''}`}
+    <td>${esc(cat(x.catId)?.nome||'—')}</td><td class="n"><b>${num(x.valor)}</b></td><td>${stTag(x)}${bolTag(x)}${nfTag(x)}${esc_?coraTag(x):''}</td><td>${dt(x.dataPag)}</td><td class="n">${x.dataPag?num(valorPago(x)):''}</td>
+    <td class="noprint" style="white-space:nowrap">${x.dataPag?`<button class="b s o" data-act="estorno" data-id="${x.id}" title="Desfazer baixa">↺</button>${esc_?` <button class="b s o" data-act="recibo" data-id="${x.id}" title="Emitir recibo">🧾 Recibo</button>${usaCora(x)?` <button class="b s gold" data-act="coraForm" data-id="${x.id}" title="Boleto da Cora e nota fiscal da Lima Consultoria">⛪ Cora / NF</button>`:x.clienteId?(x.nf&&x.nf.status!=='CANCELED'&&x.nf.status!=='ERROR'?` <button class="b s gold" data-act="nfMenu" data-id="${x.id}" title="Nota fiscal">📄 NF</button>`:` <button class="b s o" data-act="nfForm" data-id="${x.id}" title="Emitir nota fiscal de serviço">📄 Nota fiscal</button>`):''}`:''}`:`<button class="b s g" data-act="baixa" data-id="${x.id}">${t==='R'?'Receber':'Pagar'}</button>${esc_&&usaCora(x)?` <button class="b s gold" data-act="coraForm" data-id="${x.id}" title="Boleto da Cora e nota fiscal da Lima Consultoria">⛪ Cora / NF</button>`:''}${esc_&&x.clienteId&&!usaCora(x)?(boletoAtivo(x)?` <button class="b s gold" data-act="bolMenu" data-id="${x.id}" title="Boleto emitido">🏦 Boleto</button>`:` <button class="b s o" data-act="bolGerar" data-id="${x.id}" title="Gerar boleto + PIX pelo Asaas">🏦 Gerar boleto</button>`)+` <button class="b s wa" data-act="whats" data-id="${x.id}" title="Cobrar no WhatsApp">💬</button>`:''}`}
      <button class="b s o" data-act="editar" data-id="${x.id}" title="Editar">✎</button> <button class="b s r" data-act="excluir" data-id="${x.id}" title="Excluir">🗑</button></td></tr>`).join('')+
    (l.length?'':`<tr><td colspan="10" class="muted" style="text-align:center;padding:30px">Nenhum lançamento neste filtro.</td></tr>`)+`</tbody><tfoot><tr><td class="noprint"></td><td colspan="4">TOTAL</td><td class="n">${num(tot)}</td><td colspan="2"></td><td class="n">${num(pg)}</td><td class="noprint"></td></tr></tfoot>`;
   if(esc_){ const bt=sec.querySelector('[data-atrbtn]'); if(bt){ const n=gruposAtraso().length; bt.textContent='⏰ Em atraso'+(n?' ('+n+')':''); } }
@@ -757,7 +760,7 @@ function formTransf(){
 
 /* ======================= RECIBO E WHATSAPP ======================= */
 function recibo(id){
-  const l=D.lanc.find(x=>x.id===id); const e=D.cfg.esc; const c=cli(l.clienteId); const v=l.dataPag?valorPago(l):l.valor;
+  const l=D.lanc.find(x=>x.id===id); const e=usaCora(l)?Object.assign({},D.cfg.esc,{cnpj:fmtDoc(coraCfg().cnpj),nome:coraCfg().razao}):D.cfg.esc; const c=cli(l.clienteId); const v=l.dataPag?valorPago(l):l.valor;
   const pagador=c?c.nome:(l.pessoa||'________________'); const doc=c?.doc?fmtDoc(c.doc):'';
   const dataExt=(d=>{const x=new Date(d+'T12:00:00'); return x.getDate()+' de '+MESESL[x.getMonth()].toLowerCase()+' de '+x.getFullYear();})(l.dataPag||hoje());
   if(!l.recNum){ D.cfg.nextRec=(D.cfg.nextRec||1); l.recNum=String(D.cfg.nextRec).padStart(4,'0')+'/'+(l.dataPag||hoje()).slice(0,4); D.cfg.nextRec++; salvar(); }
@@ -782,7 +785,7 @@ function recibo(id){
 function msgCobranca(l){
   const c=cli(l.clienteId)||{nome:nomePessoa(l)}, e=D.cfg.esc, venc=status(l)==='vencido', bol=boletoAtivo(l)?l.asaas:null;
   return `- MENSAGEM AUTOMÁTICA DO SISTEMA LIMA GESTÃO -\n\nOlá, ${c.contato||c.nome}! Tudo bem?\n\n${venc?'Identificamos em aberto':'Passando para lembrar'} o pagamento referente a *${l.desc}*${l.comp?' (competência '+fmtMes(l.comp)+')':''}, no valor de *${brl(l.valor)}*, com vencimento ${venc?'em':'em'} *${dt(bol&&bol.venc>=hoje()?bol.venc:l.venc)}*.`+
-   (bol?((bol.pix?`\n\n*PIX copia e cola* (cai na hora):\n${bol.pix}`:'')+(bol.linha?`\n\n*Linha digitável do boleto:*\n${fmtLinha(bol.linha)}`:'')):(e.pix?`\n\nChave PIX: *${e.pix}*`:''))+`\n\n${venc?'Se o pagamento já foi feito, por favor desconsidere esta mensagem e nos envie o comprovante.':'Qualquer dúvida, estamos à disposição.'}\n\nAtenciosamente,\nLucas - Financeiro\nLima Contabilidade`;
+   (bol?((bol.pix?`\n\n*PIX copia e cola* (cai na hora):\n${bol.pix}`:'')+(bol.linha?`\n\n*Linha digitável do boleto:*\n${fmtLinha(bol.linha)}`:'')):(usaCora(l)?pagCora(l):(e.pix?`\n\nChave PIX: *${e.pix}*`:'')))+`\n\n${venc?'Se o pagamento já foi feito, por favor desconsidere esta mensagem e nos envie o comprovante.':'Qualquer dúvida, estamos à disposição.'}\n\nAtenciosamente,\nLucas - Financeiro\nLima Contabilidade`;
 }
 // registra que o boleto/cobrança foi mandado à mão pelo WhatsApp
 function marcaEnvio(l){ l.cobrado=(l.cobrado||0)+1; l.ultCobr=hoje(); if(boletoAtivo(l)) l.asaas.envZap={em:hoje(),via:'manual'}; return salvar(); }
@@ -950,6 +953,9 @@ async function gerarBoletos(ids,semConfirmar,enviar){
 }
 async function gerarBoletos_(ids,semConfirmar,enviar){
   ids=[].concat(ids); const h=hoje();
+  const daCora=ids.map(i=>D.lanc.find(l=>l.id===i)).filter(l=>l&&usaCora(l)); ids=ids.filter(i=>!daCora.some(l=>l.id===i));
+  if(daCora.length&&!ids.length) return alert('Estes lançamentos são da Lima Consultoria: o boleto é emitido na Cora, não no Asaas.\n\nUse o botão “⛪ Cora / NF” de cada lançamento.');
+  if(daCora.length) toast(daCora.length+' lançamento(s) da Lima Consultoria (Cora) ficaram de fora do Asaas');
   const ls=ids.map(i=>D.lanc.find(l=>l.id===i)).filter(l=>l&&l.tipo==='R'&&!l.dataPag&&!boletoAtivo(l));
   if(!ls.length) return toast('Nenhum lançamento em aberto sem boleto');
   let novoVenc=null; const venc=ls.filter(l=>l.venc<h);
@@ -979,12 +985,13 @@ function celularOk(c){ return /^[1-9]\d9\d{8}$/.test(onlyDig(c?.whats||'').repla
 let ENV_MES='';
 function painelEnvio(mes){
   mes=ENV_MES=mes||(LF.R.per==='mes'&&LF.R.mes)||hoje().slice(0,7);
-  const ls=D.lanc.filter(l=>l.tipo==='R'&&!isPes(l)&&!l.dataPag&&l.clienteId&&cli(l.clienteId)&&l.venc.slice(0,7)===mes&&!(boletoAtivo(l)&&PAGO_ASAAS.includes(l.asaas.status)))
+  const ls=D.lanc.filter(l=>l.tipo==='R'&&!isPes(l)&&!l.dataPag&&l.clienteId&&cli(l.clienteId)&&l.venc.slice(0,7)===mes&&!usaCora(l)&&!(boletoAtivo(l)&&PAGO_ASAAS.includes(l.asaas.status)))
     .sort((a,b)=>nomePessoa(a).localeCompare(nomePessoa(b)));
   const novos=ls.filter(l=>!boletoAtivo(l)), tem=ls.filter(boletoAtivo), falta=tem.filter(l=>!l.asaas.envZap);
   const semZap=c=>`<br><span class="neg" style="font-size:12px">sem celular válido no cadastro</span> <button class="b s o" data-act="cliEditar" data-id="${c.id}">Corrigir</button>`;
   openModal(`<h2>📲 Enviar boletos a todos — ${fmtMes(mes)}</h2>
-   ${!ls.length?'<p class="muted">Nenhuma cobrança em aberto neste mês. Gere os honorários primeiro.</p>':''}
+   ${!ls.length?'<p class="muted">Nenhuma cobrança do Asaas em aberto neste mês. Gere os honorários primeiro.</p>':''}
+   ${(n=>n?`<div class="hint">⛪ ${n} cobrança(s) da <b>Lima Consultoria</b> não aparecem aqui: o boleto delas é emitido na Cora.</div>`:'')(D.lanc.filter(l=>usaCora(l)&&!l.dataPag&&l.venc.slice(0,7)===mes).length)}
    ${novos.length?`<h3 style="margin:10px 0 4px">1. Gerar e enviar agora (${novos.length})</h3>
    <p class="muted" style="font-size:13px">Um clique gera o boleto + PIX de todos os marcados, e o Asaas manda para o WhatsApp de cada cliente (R$ 0,55 por envio).</p>
    <div class="scroll" style="max-height:34vh"><table><thead><tr><th><input type="checkbox" class="chk" id="envAll"></th><th>Cliente</th><th>Vencimento</th><th class="n">Valor</th></tr></thead><tbody>
@@ -1032,7 +1039,7 @@ function menuBoleto(id){
 async function cancelarBoleto(id){
   const l=D.lanc.find(x=>x.id===id); if(!boletoAtivo(l)) return;
   if(!confirm('Cancelar este boleto no Asaas? O lançamento continua em aberto no Contas a Receber e você pode gerar outro boleto depois.')) return;
-  try{ await asaasApi({acao:'cancelar',id:l.asaas.id}); l.asaas.status='DELETED'; await salvar(); closeModal(); render(); toast('Boleto cancelado'); }
+  try{ await asaasApi({acao:'cancelar',id:l.asaas.id}); l.asaas.status='DELETED'; if(usaCora(l)&&coraConta()) l.contaId=coraConta(); await salvar(); closeModal(); render(); toast('Boleto cancelado'); }
   catch(e){ alert('Não foi possível cancelar: '+e.message); }
 }
 async function verBoleto(id){
@@ -1101,6 +1108,72 @@ function boletoHtml(l,d){
   <div class="barras">${itfSvg(d.barras)}</div><div class="aut">Autenticação mecânica — Ficha de compensação</div>
   </div></body></html>`;
 }
+/* ======================= LIMA CONSULTORIA / CORA (igrejas e associações) =======================
+   Clientes com emp='cora' são cobrados pelo CNPJ da Lima Consultoria, na conta Cora, a partir do mês empDesde.
+   O que já tem boleto no Asaas ou nota da G T de Lima continua na G T de Lima. */
+const CORA_PADRAO={razao:'LIMA CONSULTORIA, AUDITORIA CONTÁBIL E FINANCEIRA LTDA',cnpj:'38481712000142',pix:'',contaId:''};
+function coraCfg(){ return Object.assign({},CORA_PADRAO,D.cfg.cora||{}); }
+function coraConta(){ const id=coraCfg().contaId; return id&&conta(id)?id:''; }
+function coraEm(c,mes){ return !!(c&&c.emp==='cora'&&mes>=(c.empDesde||'')); }
+function usaCora(l){ if(l&&l.emp==='cora'&&!boletoAtivo(l)) return true; return !!(l&&l.tipo==='R'&&l.clienteId&&!boletoAtivo(l)&&!(l.nf&&!['CANCELED','ERROR'].includes(l.nf.status))&&!isPes(l)&&coraEm(cli(l.clienteId),l.venc.slice(0,7))); }
+function coraDados(l){ return !!(l.cora&&(l.cora.linha||l.cora.pix)); }
+function pagCora(l,soDados){ const b=l.cora||{}; if(coraDados(l)) return (b.pix?`\n\n*PIX copia e cola* (cai na hora):\n${b.pix}`:'')+(b.linha?`\n\n*Linha digitável do boleto:*\n${fmtLinha(b.linha)}`:''); const p=coraCfg().pix; return p&&!soDados?`\n\nChave PIX: *${p}*`:''; }
+function coraTag(l){ if(!usaCora(l)) return ''; const b=l.cora||{}; return ` <span class="tag t-warn">⛪ Cora</span>${coraDados(l)?' <span class="tag t-info">🏦 Boleto</span>':''}${b.nf?` <span class="tag t-ok">📄 NF ${esc(b.nf)}</span>`:''}`; }
+const RE_IGREJA=/\b(igreja|ministerio|assembleia|congregacao|comunidade|paroquia|diocese|templo|tabernaculo|evangelic[ao]|pentecostal|batista|presbiteriana|metodista|apostolic[ao]|catedral|associacao|assoc|instituto|ong|missao|missoes|convencao|fundacao)\b/;
+function formCoraClientes(){
+  const C=coraCfg(), h=hoje().slice(0,7), l=D.clientes.filter(c=>c.ativo!==false||c.emp==='cora').sort((a,b)=>a.nome.localeCompare(b.nome));
+  const ja=l.some(c=>c.emp==='cora'), sug=c=>ja?c.emp==='cora':RE_IGREJA.test(semAcento(c.nome));
+  l.sort((a,b)=>sug(b)-sug(a));
+  openModal(`<h2>⛪ Clientes cobrados pela Lima Consultoria (Cora)</h2>
+   <p>${ja?'Marque ou desmarque os clientes.':'Já marquei os que têm nome de igreja ou associação. <b>Confira a lista</b>: marque os que faltam e desmarque os que não são.'} Os outros continuam na G T de Lima, pelo Asaas.</p>
+   <form id="frmCo"><div class="form">
+    <label>Chave PIX da conta Cora (opcional)<input name="pix" value="${esc(C.pix)}"></label>
+    <label>Conta no sistema<select name="contaId"><option value="">Criar a conta “Cora”</option>${optsContas(coraConta()||D.contas.find(c=>/\bcora\b/i.test(c.nome))?.id)}</select></label></div>
+    <input id="coBusca" placeholder="🔎 Buscar cliente" style="margin:10px 0;min-width:240px">
+    <div class="scroll" style="max-height:42vh"><table><thead><tr><th></th><th>Cliente</th><th>CNPJ / CPF</th><th class="n">Honorário</th><th>Vencimentos a partir de</th></tr></thead><tbody>
+    ${l.map(c=>`<tr data-n="${esc(semAcento(c.nome))}"><td><input type="checkbox" class="chk coSel" value="${c.id}" aria-label="${esc(c.nome)}" ${sug(c)?'checked':''}></td><td><b>${esc(c.nome)}</b></td><td>${fmtDoc(c.doc)}</td><td class="n">${num(c.hon)}</td><td><input type="month" class="coDesde" data-id="${c.id}" aria-label="A partir de" value="${c.empDesde||addMes(h,1)}"></td></tr>`).join('')}</tbody></table></div>
+    <div class="row" style="margin-top:12px"><b id="coTot"></b><div style="flex:1"></div><button class="b g" type="submit">💾 Salvar separação</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div></form>`,true);
+  const F=$('#frmCo'), upd=()=>{ const m=$$('.coSel:checked'); $('#coTot').textContent=`${m.length} cliente(s) na Cora · ${brl(r2(m.reduce((s,i)=>s+(+cli(i.value).hon||0),0)))} por mês`; }; upd();
+  $$('.coSel').forEach(i=>i.onchange=upd);
+  $('#coBusca').onkeydown=e=>{ if(e.key==='Enter') e.preventDefault(); };
+  $('#coBusca').oninput=e=>{ const b=semAcento(e.target.value); $$('#frmCo [data-n]').forEach(tr=>tr.classList.toggle('hide',!tr.dataset.n.includes(b))); };
+  F.onsubmit=async e=>{ e.preventDefault();
+    const ids=new Set($$('.coSel:checked').map(i=>i.value)); let cid=F.contaId.value;
+    // antes de mudar, guarda o que era da Cora para devolver a conta de quem sair da lista
+    // o que já foi pago ou já tem boleto/nota da Cora fica marcado para sempre: mudar a lista não mexe no passado
+    D.lanc.forEach(x=>{ if(usaCora(x)&&(x.dataPag||coraDados(x)||x.cora?.nf)) x.emp='cora'; });
+    const antes=new Set(D.lanc.filter(x=>!x.dataPag&&usaCora(x)).map(x=>x.id));
+    if(!cid&&ids.size){ cid='c'+uid(); D.contas.push({id:cid,nome:'Cora — Lima Consultoria',tipo:'Banco',saldoIni:0,dataIni:hoje().slice(0,8)+'01',ativa:true}); }
+    D.cfg.cora={...C,pix:F.pix.value.trim(),contaId:cid};
+    D.clientes.forEach(c=>{ if(ids.has(c.id)){ c.emp='cora'; c.empDesde=$('.coDesde[data-id="'+c.id+'"]').value||addMes(h,1); } else if(c.emp){ delete c.emp; delete c.empDesde; } });
+    const padrao=D.contas.find(c=>c.id!==cid&&c.id===asaasCfg().contaId)?.id||D.contas.find(c=>c.id!==cid)?.id;
+    D.lanc.forEach(x=>{ if(x.dataPag||x.tipo!=='R') return; if(usaCora(x)) x.contaId=cid; else if(antes.has(x.id)&&padrao) x.contaId=padrao; });
+    const presos=D.lanc.filter(x=>x.tipo==='R'&&!x.dataPag&&x.clienteId&&boletoAtivo(x)&&coraEm(cli(x.clienteId),x.venc.slice(0,7)));
+    await salvar(); closeModal(); render(); toast(ids.size+' cliente(s) na Lima Consultoria (Cora)');
+    if(presos.length) alert(`${presos.length} cobrança(s) já têm boleto no Asaas e continuam na G T de Lima:\n• `+presos.map(x=>nomePessoa(x)+' — '+dt(x.venc)).join('\n• ')+'\n\nSe quiser passar para a Cora, cancele o boleto no botão “🏦 Boleto”.'); };
+}
+function formCora(id){
+  const l=D.lanc.find(x=>x.id===id), c=cli(l.clienteId)||{nome:nomePessoa(l)}, b=l.cora||{}, C=coraCfg(), v=l.dataPag?valorPago(l):l.valor;
+  const ende=[c.logr&&c.logr+', '+(c.nro||'S/N'),c.compl,c.bairro,c.cidade&&c.cidade+(c.uf?'/'+c.uf:''),c.cep&&'CEP '+fmtCep(c.cep)].filter(Boolean).join(' · ');
+  const campo=(t,val,k)=>`<label${k==='coDesc'?' class="full"':''}>${t}<span class="row" style="gap:6px;flex-wrap:nowrap"><input readonly id="${k}" value="${esc(val)}" style="flex:1;min-width:0"><button class="b o s" type="button" data-act="bolCopiar" data-campo="${k}">Copiar</button></span></label>`;
+  openModal(`<h2>⛪ Lima Consultoria — ${esc(c.nome)}</h2>
+   <p>${esc(l.desc)} · vencimento <b>${dt(l.venc)}</b> · <b>${brl(v)}</b><br><span class="muted">Quem emite: ${esc(C.razao)} — ${fmtDoc(C.cnpj)}</span></p>
+   <div class="form">${campo('CNPJ / CPF do cliente',fmtDoc(c.doc),'coDoc')}${campo('Valor',num(v),'coVal')}${campo('Descrição do serviço',textoNF(l),'coDesc')}</div>
+   ${ende?`<p class="muted" style="font-size:12px">${esc(ende)}</p>`:'<p class="neg" style="font-size:12px">Cliente sem endereço no cadastro.</p>'}
+   <form id="frmCoL" class="form">
+    <h3 class="full" style="margin:8px 0 0">1. Boleto da Cora</h3>
+    <label class="full">Linha digitável (cole da Cora)<input name="linha" value="${esc(b.linha?fmtLinha(b.linha):'')}"></label>
+    <label class="full">PIX copia e cola (opcional)<input name="pix" value="${esc(b.pix||'')}"></label>
+    <h3 class="full" style="margin:8px 0 0">2. Nota fiscal</h3>
+    <div class="full hint">Emita no <a href="https://www.nfse.gov.br/EmissorNacional" target="_blank" rel="noopener">Emissor Nacional</a>, entrando com o CNPJ <b>${fmtDoc(C.cnpj)}</b>, e anote o número aqui.</div>
+    <label>Número da nota<input name="nf" value="${esc(b.nf||'')}"></label><label>Data da nota<input type="date" name="nfData" value="${b.nfData||''}"></label>
+    <div class="full row"><button class="b g">💾 Salvar</button>${l.dataPag?'':`<button class="b wa" type="button" data-act="whats" data-id="${l.id}">💬 Enviar no WhatsApp</button>`}<button class="b o" type="button" data-act="fechar">Fechar</button></div></form>`,true);
+  const F=$('#frmCoL');
+  F.onsubmit=async e=>{ e.preventDefault(); const linha=onlyDig(F.linha.value); if(linha&&linha.length!==47) return alert('A linha digitável do boleto tem 47 números. Aqui vieram '+linha.length+'. Copie de novo na Cora.');
+    const nf=F.nf.value.trim(); l.cora={linha,pix:F.pix.value.trim(),nf,nfData:nf?(F.nfData.value||hoje()):''};
+    await salvar(); render(); formCora(id); toast('Salvo'); };
+}
+
 /* ======================= NOTA FISCAL (NFS-e) ======================= */
 const ST_NF={SCHEDULED:'Agendada',SYNCHRONIZED:'Enviada à prefeitura',AUTHORIZED:'Emitida',PROCESSING_CANCELLATION:'Cancelando',CANCELED:'Cancelada',CANCELLATION_DENIED:'Cancelamento negado',ERROR:'Erro na emissão'};
 const NF_FINAL=['AUTHORIZED','CANCELED','ERROR','CANCELLATION_DENIED'];
@@ -1112,7 +1185,7 @@ function dadosNF(l,desc,obs){ const A=asaasCfg(), c=cli(l.clienteId);
     paymentId:(l.asaas&&l.asaas.id&&PAGO_ASAAS.includes(l.asaas.status))?l.asaas.id:'' , _cli:c }; }
 function textoNF(l){ const A=asaasCfg(); return (A.nfTexto||l.desc)+(l.comp?' — competência '+fmtMes(l.comp):''); }
 function formNF(id){
-  const l=D.lanc.find(x=>x.id===id); const c=cli(l.clienteId); const A=asaasCfg();
+  const l=D.lanc.find(x=>x.id===id); if(usaCora(l)) return formCora(id); const c=cli(l.clienteId); const A=asaasCfg();
   if(!A.nfCodigo&&!A.nfId) return alert('Antes de emitir, configure o código do serviço em Cadastros → Nota fiscal de serviço (NFS-e).');
   if(!c||![11,14].includes(onlyDig(c.doc).length)) return alert('O cliente precisa ter CPF ou CNPJ no cadastro para receber nota fiscal.');
   const v=l.dataPag?valorPago(l):l.valor;
@@ -1129,7 +1202,8 @@ function formNF(id){
     const ok=await emitirNF(id,f.desc.trim(),f.obs.trim()); if(ok){ closeModal(); menuNF(id); } else { b.disabled=false; b.textContent='📄 Emitir nota agora'; } };
 }
 async function emitirNF(id,desc,obs,silencioso){
-  const l=D.lanc.find(x=>x.id===id); const d=dadosNF(l,desc||textoNF(l),obs??(asaasCfg().nfObs||'')); const c=d._cli; delete d._cli;
+  const l=D.lanc.find(x=>x.id===id); if(usaCora(l)){ if(!silencioso) alert('Esta nota é da Lima Consultoria e não pode sair pelo Asaas da G T de Lima.'); return false; }
+  const d=dadosNF(l,desc||textoNF(l),obs??(asaasCfg().nfObs||'')); const c=d._cli; delete d._cli;
   if(!silencioso&&c&&onlyDig(c.cep||'').length!==8&&!confirm(`${c.nome} está sem endereço (CEP) no cadastro do sistema.\n\nSe o endereço também não estiver no Asaas, o Portal Nacional recusa a nota ("CEP do cliente é inválido").\n\nOK = emitir assim mesmo\nCancelar = voltar e completar o endereço em Clientes e Honorários`)) return false;
   try{ const r=await asaasApi({acao:'nfEmitir',nota:d,cliente:cliAsaas(c)});
     l.nf={...r,emitida:new Date().toISOString()}; await salvar(); render();
@@ -1237,7 +1311,7 @@ function rClientes(){
   $('#cKpis').innerHTML=`<div class="kpi n"><span>Clientes ativos</span><b>${ativos.length}</b></div><div class="kpi g"><span>Honorários mensais (carteira)</span><b>${brl(totHon)}</b><em>Ticket médio ${brl(ativos.length?totHon/ativos.length:0)}</em></div><div class="kpi r"><span>Em atraso (clientes)</span><b>${brl(atras)}</b></div>`;
   $('#tbCli').innerHTML=`<thead><tr><th>Cliente</th><th>CNPJ / CPF</th><th>Contato / WhatsApp</th><th class="n">Honorário mensal</th><th>Dia venc.</th><th class="n">Em aberto</th><th class="n">Vencido</th><th>Situação</th><th class="noprint">Ações</th></tr></thead><tbody>`+
    l.map(c=>{ const ab=emAbertoCli(c.id); const vab=r2(ab.reduce((s,x)=>s+x.valor,0)), vv=r2(ab.filter(x=>status(x)==='vencido').reduce((s,x)=>s+x.valor,0));
-    return `<tr><td><b>${esc(c.nome)}</b>${c.obs?'<br><span class="muted" style="font-size:12px">'+esc(c.obs)+'</span>':''}</td><td style="white-space:nowrap">${fmtDoc(c.doc)}</td><td>${esc(c.contato||'')}${c.whats?'<br><span class="muted">'+esc(c.whats)+'</span>':''}</td>
+    return `<tr><td><b>${esc(c.nome)}</b>${c.emp==='cora'?' <span class="tag t-warn">⛪ Lima Consultoria · Cora</span>':''}${c.obs?'<br><span class="muted" style="font-size:12px">'+esc(c.obs)+'</span>':''}</td><td style="white-space:nowrap">${fmtDoc(c.doc)}</td><td>${esc(c.contato||'')}${c.whats?'<br><span class="muted">'+esc(c.whats)+'</span>':''}</td>
      <td class="n"><b>${num(c.hon)}</b></td><td>${c.dia||''}</td><td class="n">${vab?num(vab):'—'}</td><td class="n ${vv?'neg':''}">${vv?num(vv):'—'}</td><td>${c.ativo!==false?'<span class="tag t-ok">Ativo</span>':'<span class="tag t-err">Inativo</span>'}</td>
      <td class="noprint" style="white-space:nowrap">${ab.length?`<button class="b s g" data-act="cliReceber" data-id="${c.id}" title="Registrar pagamento do que está em aberto">✔ Receber</button> `:''}<button class="b s o" data-act="cliExtrato" data-id="${c.id}">📄 Extrato</button> <button class="b s o" data-act="cliEditar" data-id="${c.id}">✎</button> <button class="b s r" data-act="cliExcluir" data-id="${c.id}">🗑</button></td></tr>`; }).join('')+
    (l.length?'':'<tr><td colspan="9" class="muted" style="text-align:center;padding:30px">Nenhum cliente. Clique em “+ Novo cliente” ou importe uma lista.</td></tr>')+`</tbody><tfoot><tr><td colspan="3">${l.length} cliente(s)</td><td class="n">${num(r2(l.reduce((s,c)=>s+(+c.hon||0),0)))}</td><td colspan="5"></td></tr></tfoot>`;
@@ -1300,7 +1374,7 @@ function cliAsaas(c){ return {id:c.id,nome:c.nome,doc:c.doc,email:c.email,whats:
 async function excluirCli(id){
   const c=cli(id); const n=D.lanc.filter(l=>l.clienteId===id).length;
   if(n){ if(!confirm(`${c.nome} tem ${n} lançamento(s).\nOs lançamentos serão mantidos (com o nome do cliente), mas o cadastro será apagado.\n\nDica: para parar de gerar honorários, marque como INATIVO em vez de excluir.\n\nExcluir mesmo assim?`)) return;
-    D.lanc.filter(l=>l.clienteId===id).forEach(l=>{ l.pessoa=c.nome; l.clienteId=''; }); }
+    D.lanc.filter(l=>l.clienteId===id).forEach(l=>{ if(usaCora(l)) l.emp='cora'; l.pessoa=c.nome; l.clienteId=''; }); }
   else if(!confirm('Excluir o cliente '+c.nome+'?')) return;
   D.clientes=D.clientes.filter(x=>x.id!==id); await salvar(); render(); toast('Cliente excluído');
 }
@@ -1331,7 +1405,7 @@ function formGerarHon(){
     <label>Competência do serviço<select name="compRef"><option value="0">Mesmo mês do vencimento</option><option value="-1" selected>Mês anterior ao vencimento</option></select></label>
     <label>Conta de recebimento<select name="contaId">${optsContas()}</select></label>
     <label class="full">Descrição<input name="desc" value="Honorário Mensal"></label>
-    <label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="comBoleto" class="chk"> Gerar também o <b>boleto + PIX</b> (Asaas) de cada cobrança</label>
+    <label class="full" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" name="comBoleto" class="chk"> Gerar também o <b>boleto + PIX</b> (Asaas) de cada cobrança (menos as da Lima Consultoria, que saem na Cora)</label>
     <div class="full" id="hPrev"></div>
     <div class="full row"><button class="b g">⚙ Gerar</button><button class="b o" type="button" data-act="fechar">Cancelar</button></div></form>`,true);
   const F=$('#frmH');
@@ -1339,15 +1413,15 @@ function formGerarHon(){
     const ja=new Set(D.lanc.filter(l=>l.hon&&l.venc.slice(0,7)===mes).map(l=>l.clienteId));
     const gera=cl.filter(c=>!ja.has(c.id));
     $('#hPrev').innerHTML=`<p><b>${gera.length}</b> cobrança(s) serão geradas, total <b>${brl(r2(gera.reduce((s,c)=>s+(+c.hon),0)))}</b>${ja.size?` · <span class="muted">${ja.size} cliente(s) já gerado(s) neste mês</span>`:''}${!cl.length?' · <span class="neg">Nenhum cliente ativo com honorário cadastrado.</span>':''}</p>
-     <div class="scroll" style="max-height:260px"><table><thead><tr><th>Cliente</th><th>Vencimento</th><th class="n">Valor</th></tr></thead><tbody>${gera.map(c=>`<tr><td>${esc(c.nome)}</td><td>${dt(diaNoMes(mes,c.dia))}</td><td class="n">${num(c.hon)}</td></tr>`).join('')}</tbody></table></div>`;
+     <div class="scroll" style="max-height:260px"><table><thead><tr><th>Cliente</th><th>Vencimento</th><th class="n">Valor</th></tr></thead><tbody>${gera.map(c=>`<tr><td>${esc(c.nome)}${coraEm(c,mes)?' <span class="tag t-warn">⛪ Cora</span>':''}</td><td>${dt(diaNoMes(mes,c.dia))}</td><td class="n">${num(c.hon)}</td></tr>`).join('')}</tbody></table></div>`;
     F._gera=gera; };
   F.mes.oninput=prev; prev();
   F.onsubmit=async e=>{ e.preventDefault(); const mes=F.mes.value; const comp=addMes(mes,+F.compRef.value);
     if(!F._gera.length) return toast('Nada para gerar');
     const novos=[]; const comBol=F.comBoleto.checked;
-    F._gera.forEach(c=>D.lanc.push({id:novos[novos.push(uid())-1],tipo:'R',desc:F.desc.value.trim()+' '+fmtMes(comp),clienteId:c.id,pessoa:'',catId:c.catId||D.cats.find(k=>k.tipo==='R')?.id,contaId:F.contaId.value,valor:+c.hon,venc:diaNoMes(mes,c.dia),comp,hon:true,doc:'',obs:''}));
+    F._gera.forEach(c=>D.lanc.push({id:novos[novos.push(uid())-1],tipo:'R',desc:F.desc.value.trim()+' '+fmtMes(comp),clienteId:c.id,pessoa:'',catId:c.catId||D.cats.find(k=>k.tipo==='R')?.id,contaId:(coraEm(c,mes)&&coraConta())||F.contaId.value,valor:+c.hon,venc:diaNoMes(mes,c.dia),comp,hon:true,doc:'',obs:''}));
     await salvar(); closeModal(); toast(F._gera.length+' honorário(s) gerado(s)'); LF.R.mes=mes; LF.R.per='mes'; const s=$('#tab-receber'); delete s.dataset.built; go('receber');
-    if(comBol) await gerarBoletos(novos,true); painelEnvio(mes); };
+    if(comBol){ const as=novos.filter(i=>!usaCora(D.lanc.find(l=>l.id===i))); if(as.length) await gerarBoletos(as,true); } painelEnvio(mes); };
 }
 function formReajuste(){
   openModal(`<h2>Reajustar honorários</h2><form id="frmJ" class="form">
@@ -1644,7 +1718,9 @@ function msgAtraso(x){
   let pag='';
   if(um&&bols.length&&bols[0].asaas.pix) pag=`\n\n*PIX copia e cola:*\n${bols[0].asaas.pix}`+(bols[0].asaas.linha?`\n\n*Linha digitável do boleto:*\n${fmtLinha(bols[0].asaas.linha)}`:'');
   else { const bl=bols.filter(l=>l.asaas.linha); if(bl.length) pag='\n\n*Linha digitável do boleto:*\n'+bl.map(l=>`Venc. ${dt(l.venc)}: ${fmtLinha(l.asaas.linha)}`).join('\n');
-    if(e.pix&&bl.length<x.itens.length) pag+=`\n\nChave PIX para pagamento: *${e.pix}*`; }
+    const co=x.itens.filter(usaCora); co.forEach(l=>{ const t=pagCora(l,1); if(t) pag+=(x.itens.length>1?`\n\n_${l.desc}_`:'')+t; });
+    if(co.length&&co.some(l=>!coraDados(l))&&coraCfg().pix) pag+=`\n\nChave PIX para pagamento: *${coraCfg().pix}*`;
+    if(e.pix&&!co.length&&bl.length<x.itens.length) pag+=`\n\nChave PIX para pagamento: *${e.pix}*`; }
   const fecha={L:'Se já pagou, por favor desconsidere e nos envie o comprovante. Qualquer dúvida, estamos à disposição.',
     A:'Pedimos, por gentileza, que regularize o quanto antes. Se já pagou, envie o comprovante para darmos baixa. Se precisar combinar outra data, é só responder esta mensagem.',
     U:'Pedimos que regularize com urgência para mantermos os serviços em dia. Se já pagou, envie o comprovante. Caso precise de um acordo, responda esta mensagem que combinamos a melhor forma.'}[n];
@@ -1708,6 +1784,7 @@ document.addEventListener('click',async e=>{
     cliReceber:()=>{ const ab=emAbertoCli(id).sort((x,y)=>x.venc.localeCompare(y.venc)); if(ab.length===1) return formBaixa(ab[0].id); formEscolherBaixa(id,ab); },
     cliNovo:()=>formCli(), cliEditar:()=>formCli(id), cliExcluir:()=>excluirCli(id), cliExtrato:()=>extratoCli(id),
     novoCli:()=>{ formLanc('R'); $('#frmL [name=clienteId]').value=id; },
+    coraClientes:formCoraClientes, coraForm:()=>formCora(id),
     gerarHon:formGerarHon, envAbrir:()=>painelEnvio(), envTodos:()=>enviarTodos(), reajuste:formReajuste,
     contaNova:()=>formConta(), contaEditar:()=>formConta(id),
     contaDel:async()=>{ if(!confirm('Excluir esta conta?')) return; D.contas=D.contas.filter(c=>c.id!==id); await salvar(); closeModal(); render(); },
