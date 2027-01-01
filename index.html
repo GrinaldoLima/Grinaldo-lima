@@ -350,7 +350,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
     </div>
     <p class="muted" style="font-size:12px" id="lcStatus"></p>
   </div>
-  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.17 (online, fluxo pessoal recomeçando do zero em 01/01/2027, igrejas e associações separadas na Lima Consultoria / Cora, copiar despesas para o próximo mês, envio dos boletos a todos de uma vez, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
+  <div class="card"><h2>Sobre</h2><p><b>Lima Gestão Financeira</b> versão 2.18 (online, fluxos pessoal e profissional recomeçando do zero em 01/01/2027, igrejas e associações separadas na Lima Consultoria / Cora, copiar despesas para o próximo mês, envio dos boletos a todos de uma vez, despesas profissionais e pessoais separadas, receitas pessoais, boletos e NFS-e pelo Asaas, boleto, lembrete e aviso de atraso no WhatsApp, painel Em atraso, boleto em PDF no WhatsApp e em lote, endereço do cliente com busca por CEP) · Lima Contabilidade<br><span class="muted">Versão online: os dados ficam no seu banco Firebase, e só o seu usuário consegue ler e gravar. Acesse de qualquer computador ou celular com o seu e-mail e senha.</span><br><span class="muted" id="userInfo"></span></p></div>
 </section>
 </main>
 
@@ -1268,7 +1268,7 @@ async function syncAsaas(silencioso){
 }
 
 /* ======================= FLUXO DE CAIXA ======================= */
-const INICIO_PESSOAL='2027-01-01';
+const INICIO_FLUXO='2027-01-01';
 function rFluxo(){
   if(!$('#fIni').value){ const m=hoje().slice(0,7); $('#fIni').value=m+'-01'; $('#fFim').value=diaNoMes(m,31); }
   const sel=$('#fConta'), cv=sel.value; sel.innerHTML='<option value="">Todas as contas</option>'+D.contas.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join(''); sel.value=cv;
@@ -1278,10 +1278,12 @@ function rFluxo(){
   const contas=cid?[cid]:D.contas.filter(c=>c.ativa!==false).map(c=>c.id);
   const saldoAte=d=>r2(contas.reduce((s,c)=>s+saldoConta(c,d),0));
   // saldo pessoal = tudo o que entrou menos o que saiu nas receitas/despesas pessoais; saldo profissional = saldo das contas menos o pessoal
-  // o pessoal recomeça do zero em INICIO_PESSOAL: a diferença anterior fica absorvida pelo profissional; períodos anteriores continuam como eram
-  const corte=ini>=INICIO_PESSOAL?INICIO_PESSOAL:'';
+  // os dois fluxos recomeçam do zero em INICIO_FLUXO (o saldo real das contas não muda); períodos anteriores continuam como eram
+  const corte=ini>=INICIO_FLUXO?INICIO_FLUXO:'';
   const pesAte=d=>r2(D.lanc.reduce((s,l)=>{ if(l.tipo==='T'||!l.dataPag||l.dataPag>d||l.dataPag<corte||!contas.includes(l.contaId)||!isPes(l)) return s; const c=conta(l.contaId); if(c&&l.dataPag<(c.dataIni||'0000')) return s; return s+(l.tipo==='R'?valorPago(l):-valorPago(l)); },0));
-  const d0=addDias(ini,-1); let saldo=fm==='P'?pesAte(d0):r2(saldoAte(d0)-pesAte(d0)); const sIni=saldo;
+  const d0=addDias(ini,-1); // o profissional também recomeça do zero: desconta o saldo que as contas tinham na véspera do recomeço
+  const baseProf=corte?saldoAte(addDias(INICIO_FLUXO,-1)):0;
+  let saldo=fm==='P'?pesAte(d0):r2(saldoAte(d0)-pesAte(d0)-baseProf); const sIni=saldo;
   const mov=[];
   for(const l of D.lanc){
     if(!okMov(l)) continue;
